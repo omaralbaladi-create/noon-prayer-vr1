@@ -63,7 +63,10 @@
   function pushWidget() {
     try {
       if (!WG || !window.Prayer || typeof window.Prayer.buildPrayerTimes !== "function") {
-        if (typeof dlog === "function") dlog("widget skipped WG=" + !!WG + " Prayer=" + !!window.Prayer);
+        if (typeof dlog === "function") {
+          dlog("widget skipped WG=" + !!WG + " Prayer=" + !!window.Prayer);
+          dlog("Plugins=" + Object.keys(cap.Plugins || {}).join(",") + " headers=" + (cap.PluginHeaders || []).map((h) => h.name).join(","));
+        }
         return;
       }
       const base = new Date();
@@ -237,8 +240,14 @@
     adsRunning = true;
     dlog("startAds begin");
     try {
-      let info = await AD.requestConsentInfo();
-      dlog("consent " + JSON.stringify(info));
+      let info;
+      try {
+        info = await AD.requestConsentInfo();
+        dlog("consent " + JSON.stringify(info));
+      } catch (consentErr) {
+        dlog("consent FAILED: " + (consentErr && consentErr.message ? consentErr.message : JSON.stringify(consentErr)));
+        info = { status: "UNKNOWN", isConsentFormAvailable: false, canRequestAds: true, privacyOptionsRequirementStatus: "NOT_REQUIRED", failed: true };
+      }
       if (info.isConsentFormAvailable && info.status === "REQUIRED") info = await AD.showConsentForm();
       privacyRequired = info.privacyOptionsRequirementStatus === "REQUIRED";
       window.dispatchEvent(new Event("native-ads"));
@@ -271,7 +280,7 @@
         });
         AD.addListener("bannerAdLoaded", () => dlog("banner loaded"));
       }
-      await AD.showBanner({ adId: BANNER_ID, adSize: "ADAPTIVE_BANNER", position: "BOTTOM_CENTER", margin: 0 });
+      await AD.showBanner({ adId: BANNER_ID, adSize: "ADAPTIVE_BANNER", position: "BOTTOM_CENTER", margin: 0, npa: !!info.failed });
       dlog("showBanner returned, id=" + BANNER_ID);
     } catch (err) {
       adsStarted = false;

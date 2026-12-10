@@ -28,6 +28,12 @@ npx cap sync ios
 
 APP=ios/App/App
 
+# Make the AdMob plugin's consent error say why it failed (its own message is just "failed").
+CONSENT=node_modules/@capacitor-community/admob/ios/Sources/AdMobPlugin/Consent/ConsentExecutor.swift
+perl -0pi -e 's/call\.reject\("Request consent info failed"\)/call.reject("Request consent info failed: \\(error?.localizedDescription ?? "?") code=\\((error as NSError?)?.code ?? -1)")/' "$CONSENT"
+grep -n "Request consent info failed" "$CONSENT"
+grep -q "code=" "$CONSENT"
+
 # App icon (1024 px, no transparency) and launch screen.
 ls "$APP/Assets.xcassets/AppIcon.appiconset" "$APP/Assets.xcassets/Splash.imageset"
 for f in "$APP"/Assets.xcassets/AppIcon.appiconset/*.png; do cp art/AppIcon-1024.png "$f"; done
