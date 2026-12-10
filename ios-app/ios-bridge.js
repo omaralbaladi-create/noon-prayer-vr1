@@ -12,8 +12,13 @@
 
   const cap = window.Capacitor;
   if (!cap || typeof cap.getPlatform !== "function" || cap.getPlatform() !== "ios") return;
-  // Plugins written in Swift are reachable from plain (un-bundled) JavaScript through Capacitor.registerPlugin.
-  const LN = (cap.Plugins && cap.Plugins.LocalNotifications) || (typeof cap.registerPlugin === "function" ? cap.registerPlugin("LocalNotifications") : null);
+  // Native plugins: the app's web view exposes each one as Capacitor.Plugins.<Name>. (Capacitor.registerPlugin is not
+  // available to plain, un-bundled JavaScript here, so it is only a fallback.)
+  function nativePlugin(name) {
+    if (cap.Plugins && cap.Plugins[name]) return cap.Plugins[name];
+    return typeof cap.registerPlugin === "function" ? cap.registerPlugin(name) : null;
+  }
+  const LN = nativePlugin("LocalNotifications");
   const MSG_OFF = "الإشعارات مغلقة لتطبيق NoorPrayer. فعّلها من الإعدادات ← الإشعارات ← NoorPrayer.\n\nNotifications are off for NoorPrayer. Turn them on in Settings > Notifications > NoorPrayer.";
 
   const MSG_TEST = "سيصل إشعار الاختبار بعد 6 ثوانٍ من ضغط «موافق». اقفل الهاتف (الزر الجانبي) أو ارجع إلى الشاشة الرئيسية الآن، وتأكد أن وضع الصامت مغلق.\n\nThe test notification arrives 6 seconds after you tap OK. Lock the phone (side button) or go to the Home Screen now, and make sure Silent mode is off. iOS does not show notifications while the app is open on screen.";
@@ -52,7 +57,7 @@
   // The page computes the times; this hands them to the small NoorWidget plugin in the app.
   const WIDGET_DAYS = 8;
   const WIDGET_KEYS = ["fajr", "dhuhr", "asr", "maghrib", "isha"];
-  const WG = typeof cap.registerPlugin === "function" ? cap.registerPlugin("NoorWidget") : null;
+  const WG = nativePlugin("NoorWidget");
   let lastWidgetJson = "";
 
   function pushWidget() {
@@ -199,7 +204,7 @@
   // One small banner at the bottom of the main screen, like the Android app. Order follows Google's rules:
   // 1) ask for consent (the EEA/UK message is set up in AdMob), 2) Apple's tracking prompt, 3) start the ads SDK,
   // 4) show the banner. No ad is requested until consent allows it. Ads never appear in notifications.
-  const AD = typeof cap.registerPlugin === "function" ? cap.registerPlugin("AdMob") : null;
+  const AD = nativePlugin("AdMob");
   const BANNER_ID = "ca-app-pub-6027295757206386/1883912286"; // CI swaps in Google's sample banner for test builds
   let privacyRequired = false;
   let adsRunning = false;
@@ -253,7 +258,7 @@
   document.head.appendChild(style);
 
   // Status bar text: dark on the light themes, light on the dark "midnight" theme.
-  const SB = (cap.Plugins && cap.Plugins.StatusBar) || (typeof cap.registerPlugin === "function" ? cap.registerPlugin("StatusBar") : null);
+  const SB = nativePlugin("StatusBar");
   function applyStatusBar() {
     if (!SB) return;
     const dark = document.body && document.body.getAttribute("data-theme") === "midnight";
