@@ -75,6 +75,12 @@ jobs:
         run: |
           APP="$RUNNER_TEMP/App.xcarchive/Products/Applications/App.app"
           ls "$APP/PlugIns"
+          # Frameworks that ship inside the app (Google's ads libraries) arrive signed by Google; sign them ad hoc like the
+          # rest so the export step re-signs them for the App Store too.
+          if [ -d "$APP/Frameworks" ]; then
+            ls "$APP/Frameworks"
+            for fw in "$APP"/Frameworks/*.framework; do codesign --force --sign - "$fw"; done
+          fi
           codesign --force --sign - --entitlements ios-app/widget/NoorWidget.entitlements "$APP/PlugIns/NoorWidget.appex"
           codesign --force --sign - --entitlements ios-app/widget/App.entitlements "$APP"
           echo "--- app entitlements"; codesign -d --entitlements :- "$APP" 2>/dev/null
