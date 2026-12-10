@@ -58,7 +58,7 @@ jobs:
             CODE_SIGNING_REQUIRED=NO \
             CODE_SIGN_IDENTITY="" \
             DEVELOPMENT_TEAM="$TEAM_ID" \
-            MARKETING_VERSION=1.6.1 \
+            MARKETING_VERSION=1.6.2 \
             CURRENT_PROJECT_VERSION=${{ github.run_number }} | tail -40
           test ${PIPESTATUS[0]} -eq 0
 

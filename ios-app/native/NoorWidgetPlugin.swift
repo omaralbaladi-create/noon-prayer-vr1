@@ -24,7 +24,10 @@ public class NoorWidgetPlugin: CAPPlugin, CAPBridgedPlugin {
             return
         }
         defaults.set(json, forKey: "prayerData")
+        defaults.synchronize()
         WidgetCenter.shared.reloadAllTimelines()
-        call.resolve(["saved": true])
+        let container = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: NoorWidgetPlugin.appGroup)
+        let readBack = defaults.string(forKey: "prayerData")?.count ?? -1
+        call.resolve(["saved": true, "container": container != nil, "readBack": readBack, "sent": json.count])
     }
 }

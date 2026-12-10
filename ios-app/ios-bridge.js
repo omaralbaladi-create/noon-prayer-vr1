@@ -54,10 +54,20 @@
   const WIDGET_KEYS = ["fajr", "dhuhr", "asr", "maghrib", "isha"];
   const WG = typeof cap.registerPlugin === "function" ? cap.registerPlugin("NoorWidget") : null;
   let lastWidgetJson = "";
+  // TEMPORARY diagnostic (TestFlight only): show what happened when the app tried to save the widget data.
+  let diagShown = false;
+  function diag(msg) {
+    if (diagShown) return;
+    if (!/^skipped/.test(msg)) diagShown = true;
+    setTimeout(() => alert("Widget diagnostic\n" + msg), 2500);
+  }
 
   function pushWidget() {
     try {
-      if (!WG || !window.Prayer || typeof window.Prayer.buildPrayerTimes !== "function") return;
+      if (!WG || !window.Prayer || typeof window.Prayer.buildPrayerTimes !== "function") {
+        diag("skipped: WG=" + !!WG + " Prayer=" + !!window.Prayer);
+        return;
+      }
       const base = new Date();
       const days = [];
       for (let d = 0; d < WIDGET_DAYS; d += 1) {
@@ -81,9 +91,15 @@
       const json = JSON.stringify({ lang, names, days });
       if (json === lastWidgetJson) return;
       lastWidgetJson = json;
-      WG.setData({ json }).catch((err) => console.warn("widget data not saved", err && err.message ? err.message : err));
+      WG.setData({ json })
+        .then((r) => diag("saved: " + JSON.stringify(r) + " days=" + days.length + " first=" + JSON.stringify(days[0])))
+        .catch((err) => {
+          console.warn("widget data not saved", err && err.message ? err.message : err);
+          diag("ERROR: " + (err && err.message ? err.message : JSON.stringify(err)));
+        });
     } catch (err) {
       console.warn("widget data failed", err);
+      diag("EXCEPTION: " + (err && err.message ? err.message : err));
     }
   }
 
