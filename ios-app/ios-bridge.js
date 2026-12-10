@@ -62,7 +62,10 @@
 
   function pushWidget() {
     try {
-      if (!WG || !window.Prayer || typeof window.Prayer.buildPrayerTimes !== "function") return;
+      if (!WG || !window.Prayer || typeof window.Prayer.buildPrayerTimes !== "function") {
+        if (typeof dlog === "function") dlog("widget skipped WG=" + !!WG + " Prayer=" + !!window.Prayer);
+        return;
+      }
       const base = new Date();
       const days = [];
       for (let d = 0; d < WIDGET_DAYS; d += 1) {
@@ -86,7 +89,12 @@
       const json = JSON.stringify({ lang, names, days });
       if (json === lastWidgetJson) return;
       lastWidgetJson = json;
-      WG.setData({ json }).catch((err) => console.warn("widget data not saved", err && err.message ? err.message : err));
+      WG.setData({ json })
+        .then((r) => typeof dlog === "function" && dlog("widget saved " + JSON.stringify(r)))
+        .catch((err) => {
+          console.warn("widget data not saved", err && err.message ? err.message : err);
+          if (typeof dlog === "function") dlog("widget ERROR " + (err && err.message ? err.message : JSON.stringify(err)));
+        });
     } catch (err) {
       console.warn("widget data failed", err);
     }
@@ -206,6 +214,14 @@
   // 4) show the banner. No ad is requested until consent allows it. Ads never appear in notifications.
   const AD = nativePlugin("AdMob");
   const BANNER_ID = "ca-app-pub-6027295757206386/1883912286"; // CI swaps in Google's sample banner for test builds
+  // TEMPORARY diagnostic (TestFlight only): collect what the ads / widget steps did and show it on screen.
+  const DBG = [];
+  function dlog(m) {
+    DBG.push(((Date.now() - T0) / 1000).toFixed(1) + "s " + m);
+  }
+  const T0 = Date.now();
+  setTimeout(() => alert("Ads diagnostic 1\n" + DBG.join("\n")), 12000);
+  setTimeout(() => alert("Ads diagnostic 2\n" + DBG.join("\n")), 40000);
   let privacyRequired = false;
   let adsRunning = false;
   let adsStarted = false;
@@ -216,31 +232,51 @@
   }
 
   async function startAds() {
+    if (!AD) dlog("AD plugin missing; Plugins=" + Object.keys(cap.Plugins || {}).join(","));
     if (!AD || adsRunning) return;
     adsRunning = true;
+    dlog("startAds begin");
     try {
       let info = await AD.requestConsentInfo();
+      dlog("consent " + JSON.stringify(info));
       if (info.isConsentFormAvailable && info.status === "REQUIRED") info = await AD.showConsentForm();
       privacyRequired = info.privacyOptionsRequirementStatus === "REQUIRED";
       window.dispatchEvent(new Event("native-ads"));
 
       // Apple's "Allow tracking?" prompt (asked once; the answer only changes how personalised the ads are).
       const att = await AD.trackingAuthorizationStatus();
-      if (att && att.status === "notDetermined") await AD.requestTrackingAuthorization();
+      dlog("att " + JSON.stringify(att));
+      if (att && att.status === "notDetermined") {
+        await AD.requestTrackingAuthorization();
+        dlog("att asked");
+      }
 
-      if (!info.canRequestAds) return; // the user's consent choice says no ads yet
+      if (!info.canRequestAds) {
+        dlog("canRequestAds=false");
+        return; // the user's consent choice says no ads yet
+      }
       if (adsStarted) return;
       adsStarted = true;
       await AD.initialize({});
+      dlog("initialized");
       if (!adListeners) {
         adListeners = true;
-        AD.addListener("bannerAdSizeChanged", (size) => setAdHeight(size && size.height));
-        AD.addListener("bannerAdFailedToLoad", () => setAdHeight(0));
+        AD.addListener("bannerAdSizeChanged", (size) => {
+          dlog("size " + JSON.stringify(size));
+          setAdHeight(size && size.height);
+        });
+        AD.addListener("bannerAdFailedToLoad", (e) => {
+          dlog("FAILED TO LOAD " + JSON.stringify(e));
+          setAdHeight(0);
+        });
+        AD.addListener("bannerAdLoaded", () => dlog("banner loaded"));
       }
       await AD.showBanner({ adId: BANNER_ID, adSize: "ADAPTIVE_BANNER", position: "BOTTOM_CENTER", margin: 0 });
+      dlog("showBanner returned, id=" + BANNER_ID);
     } catch (err) {
       adsStarted = false;
       setAdHeight(0);
+      dlog("ERROR " + (err && err.message ? err.message : JSON.stringify(err)));
       console.warn("ads not started", err && err.message ? err.message : err);
     } finally {
       adsRunning = false;
