@@ -3,6 +3,7 @@
   "private": true,
   "description": "iOS wrapper (Capacitor) around the NoorPrayer web app. The web files are copied into ./www by CI.",
   "dependencies": {
+    "@capacitor-community/admob": "8.5.1",
     "@capacitor/core": "^8.6.0",
     "@capacitor/ios": "^8.6.0",
     "@capacitor/local-notifications": "^8.3.1",

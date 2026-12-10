@@ -79,3 +79,14 @@ jobs:
           grep -q "MainViewController" App/Base.lproj/Main.storyboard
           grep -q "App.entitlements" App.xcodeproj/project.pbxproj
           echo "OK: widget is embedded"
+
+      - name: Check the ads setup is in the app
+        working-directory: ios-app/ios/App
+        run: |
+          APP=build/Build/Products/Debug-iphonesimulator/App.app
+          test "$(/usr/libexec/PlistBuddy -c 'Print :GADApplicationIdentifier' "$APP/Info.plist")" = "ca-app-pub-6027295757206386~5581495045"
+          /usr/libexec/PlistBuddy -c 'Print :NSUserTrackingUsageDescription' "$APP/Info.plist"
+          /usr/libexec/PlistBuddy -c 'Print :SKAdNetworkItems:0:SKAdNetworkIdentifier' "$APP/Info.plist"
+          grep -q "ca-app-pub-6027295757206386/1883912286" "$APP/public/ios-bridge.js"
+          ls "$APP/Frameworks" 2>/dev/null | head || true
+          echo "OK: ads setup is in the app"

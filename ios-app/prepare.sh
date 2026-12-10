@@ -11,6 +11,11 @@ cp -r assets "$WWW/assets"
 
 # iPhone alert scheduler: define window.NoorNative before native.js runs (the web files stay untouched).
 cp ios-app/ios-bridge.js "$WWW/ios-bridge.js"
+# ADMOB_TEST=1 swaps in Google's sample banner so the ad plumbing can be tested without touching real ads.
+if [ "${ADMOB_TEST:-0}" = "1" ]; then
+  perl -pi -e 's#ca-app-pub-6027295757206386/1883912286#ca-app-pub-3940256099942544/2435281174#' "$WWW/ios-bridge.js"
+  echo "AdMob: using Google's TEST banner"
+fi
 perl -0pi -e 's#(<script src="./assets/js/native.js"></script>)#<script src="./ios-bridge.js"></script>\n  $1#' "$WWW/index.html"
 grep -n "ios-bridge.js\|assets/js/native.js" "$WWW/index.html"
 test "$(grep -c 'ios-bridge.js' "$WWW/index.html")" -eq 1
@@ -34,6 +39,15 @@ add() { /usr/libexec/PlistBuddy -c "Add :$1 $2 $3" "$PLIST" 2>/dev/null || /usr/
 add NSLocationWhenInUseUsageDescription string "NoorPrayer uses your location to calculate accurate prayer times and the Qibla direction."
 add NSMotionUsageDescription string "NoorPrayer uses the compass to show the Qibla direction."
 add ITSAppUsesNonExemptEncryption bool false
+
+# Ads (Google AdMob): app ID, Apple's tracking prompt text, and Google's SKAdNetwork ID.
+ADMOB_APP_ID="ca-app-pub-6027295757206386~5581495045"
+add GADApplicationIdentifier string "$ADMOB_APP_ID"
+add NSUserTrackingUsageDescription string "سيُستخدم هذا المعرّف لعرض إعلانات أنسب لك، ويبقى التطبيق مجانيًا. / This lets us show you more relevant ads and keeps the app free."
+/usr/libexec/PlistBuddy -c "Delete :SKAdNetworkItems" "$PLIST" 2>/dev/null || true
+/usr/libexec/PlistBuddy -c "Add :SKAdNetworkItems array" "$PLIST"
+/usr/libexec/PlistBuddy -c "Add :SKAdNetworkItems:0 dict" "$PLIST"
+/usr/libexec/PlistBuddy -c "Add :SKAdNetworkItems:0:SKAdNetworkIdentifier string cstr6suwn9.skadnetwork" "$PLIST"
 
 # Adhan notification sounds (iOS limit: 30 seconds) go into the app bundle.
 cp sounds/*.caf "$APP/"

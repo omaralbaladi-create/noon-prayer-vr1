@@ -182,20 +182,72 @@
         .catch((err) => alert("Notification error: " + (err && err.message ? err.message : err)));
     },
 
-    // Ad consent / privacy options are Android-only for now.
+    // "Ad privacy choices" button in Settings: shown when Google's consent message says it must be reachable.
     privacyOptionsRequired() {
-      return false;
+      return privacyRequired;
     },
-    showPrivacyOptions() {},
+    showPrivacyOptions() {
+      if (!AD) return;
+      AD.showPrivacyOptionsForm()
+        .then(() => startAds())
+        .catch((err) => console.warn("privacy options failed", err && err.message ? err.message : err));
+    },
   };
 
+
+  // ---- Ads (Google AdMob) ----------------------------------------------------------------------
+  // One small banner at the bottom of the main screen, like the Android app. Order follows Google's rules:
+  // 1) ask for consent (the EEA/UK message is set up in AdMob), 2) Apple's tracking prompt, 3) start the ads SDK,
+  // 4) show the banner. No ad is requested until consent allows it. Ads never appear in notifications.
+  const AD = typeof cap.registerPlugin === "function" ? cap.registerPlugin("AdMob") : null;
+  const BANNER_ID = "ca-app-pub-6027295757206386/1883912286"; // CI swaps in Google's sample banner for test builds
+  let privacyRequired = false;
+  let adsRunning = false;
+  let adsStarted = false;
+  let adListeners = false;
+
+  function setAdHeight(h) {
+    document.documentElement.style.setProperty("--ad-h", (Number(h) > 0 ? Math.round(Number(h)) : 0) + "px");
+  }
+
+  async function startAds() {
+    if (!AD || adsRunning) return;
+    adsRunning = true;
+    try {
+      let info = await AD.requestConsentInfo();
+      if (info.isConsentFormAvailable && info.status === "REQUIRED") info = await AD.showConsentForm();
+      privacyRequired = info.privacyOptionsRequirementStatus === "REQUIRED";
+      window.dispatchEvent(new Event("native-ads"));
+
+      // Apple's "Allow tracking?" prompt (asked once; the answer only changes how personalised the ads are).
+      const att = await AD.trackingAuthorizationStatus();
+      if (att && att.status === "notDetermined") await AD.requestTrackingAuthorization();
+
+      if (!info.canRequestAds) return; // the user's consent choice says no ads yet
+      if (adsStarted) return;
+      adsStarted = true;
+      await AD.initialize({});
+      if (!adListeners) {
+        adListeners = true;
+        AD.addListener("bannerAdSizeChanged", (size) => setAdHeight(size && size.height));
+        AD.addListener("bannerAdFailedToLoad", () => setAdHeight(0));
+      }
+      await AD.showBanner({ adId: BANNER_ID, adSize: "ADAPTIVE_BANNER", position: "BOTTOM_CENTER", margin: 0 });
+    } catch (err) {
+      adsStarted = false;
+      setAdHeight(0);
+      console.warn("ads not started", err && err.message ? err.message : err);
+    } finally {
+      adsRunning = false;
+    }
+  }
 
   // ---- Screen layout ----------------------------------------------------------------------------
   // The web view runs full screen (contentInset "never"), so keep the page clear of the status bar / notch
   // and the home bar, and keep the sticky header below the status bar when scrolling.
   const style = document.createElement("style");
   style.textContent =
-    "body{padding-top:calc(12px + env(safe-area-inset-top)) !important;padding-bottom:calc(36px + env(safe-area-inset-bottom)) !important}" +
+    "body{padding-top:calc(12px + env(safe-area-inset-top)) !important;padding-bottom:calc(36px + env(safe-area-inset-bottom) + var(--ad-h, 0px)) !important}" +
     ".header-shell{top:env(safe-area-inset-top) !important}" +
     'body::before{content:"";position:fixed;top:0;left:0;right:0;height:env(safe-area-inset-top);background:var(--bg);z-index:30;pointer-events:none}';
   document.head.appendChild(style);
@@ -217,9 +269,15 @@
   patchNote();
 
   // Ask for notification permission on first launch (iOS shows its prompt only once).
-  ensurePermission().catch(refreshPermissions);
+  // Ads start after that prompt is answered, so two system prompts never appear at once.
+  ensurePermission()
+    .catch(refreshPermissions)
+    .then(() => setTimeout(startAds, 800));
   // Coming back from Settings after granting permission.
   document.addEventListener("visibilitychange", () => {
-    if (!document.hidden) refreshPermissions();
+    if (!document.hidden) {
+      refreshPermissions();
+      if (!adsStarted) startAds(); // e.g. the first try failed because the phone was offline
+    }
   });
 })();
