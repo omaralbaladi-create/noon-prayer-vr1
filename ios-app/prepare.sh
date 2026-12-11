@@ -28,6 +28,11 @@ npx cap sync ios
 
 APP=ios/App/App
 
+# Make the AdMob plugin's consent error say why it failed (its own message is just "failed").
+CONSENT=node_modules/@capacitor-community/admob/ios/Sources/AdMobPlugin/Consent/ConsentExecutor.swift
+perl -0pi -e 's/call\.reject\("Request consent info failed"\)/call.reject("Request consent info failed: \\(error?.localizedDescription ?? "?") code=\\((error as NSError?)?.code ?? -1)")/' "$CONSENT"
+grep -q "code=" "$CONSENT"
+
 # App icon (1024 px, no transparency) and launch screen.
 ls "$APP/Assets.xcassets/AppIcon.appiconset" "$APP/Assets.xcassets/Splash.imageset"
 for f in "$APP"/Assets.xcassets/AppIcon.appiconset/*.png; do cp art/AppIcon-1024.png "$f"; done
@@ -60,6 +65,10 @@ mkdir -p ios/App/NoorWidget
 cp widget/NoorWidget.swift widget/Info.plist widget/NoorWidget.entitlements ios/App/NoorWidget/
 perl -pi -e 's/customClass="CAPBridgeViewController" customModule="Capacitor"/customClass="MainViewController" customModule="App"/' "$APP/Base.lproj/Main.storyboard"
 grep -q 'customClass="MainViewController" customModule="App"' "$APP/Base.lproj/Main.storyboard"
+# Capacitor 8's template opens the main screen from code (SceneDelegate), not from the storyboard, so switch it there too.
+# (Without this our MainViewController never runs and the widget plugin is never registered.)
+perl -pi -e 's/CAPBridgeViewController\(\)/MainViewController()/' "$APP/SceneDelegate.swift"
+grep -q 'rootViewController = MainViewController()' "$APP/SceneDelegate.swift"
 
 cd ios/App
 ruby -e '

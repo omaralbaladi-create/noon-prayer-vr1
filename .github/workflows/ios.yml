@@ -77,6 +77,7 @@ jobs:
           test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$APP/PlugIns/NoorWidget.appex/Info.plist")" = "com.ageandcalculate.noorprayer.widget"
           /usr/libexec/PlistBuddy -c "Print :NSExtension:NSExtensionPointIdentifier" "$APP/PlugIns/NoorWidget.appex/Info.plist"
           grep -q "MainViewController" App/Base.lproj/Main.storyboard
+          grep -q "rootViewController = MainViewController()" App/SceneDelegate.swift
           grep -q "App.entitlements" App.xcodeproj/project.pbxproj
           echo "OK: widget is embedded"
 

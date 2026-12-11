@@ -219,7 +219,16 @@
     if (!AD || adsRunning) return;
     adsRunning = true;
     try {
-      let info = await AD.requestConsentInfo();
+      let info;
+      try {
+        info = await AD.requestConsentInfo();
+      } catch (consentErr) {
+        // code=4: no consent message is set up for this app in AdMob yet. Carry on with non-personalised ads.
+        // Any other failure (e.g. offline): no ads this time, we try again next time the app opens.
+        const msg = consentErr && consentErr.message ? consentErr.message : "";
+        if (!/code=4\b/.test(msg)) throw consentErr;
+        info = { status: "UNKNOWN", isConsentFormAvailable: false, canRequestAds: true, privacyOptionsRequirementStatus: "NOT_REQUIRED", noForm: true };
+      }
       if (info.isConsentFormAvailable && info.status === "REQUIRED") info = await AD.showConsentForm();
       privacyRequired = info.privacyOptionsRequirementStatus === "REQUIRED";
       window.dispatchEvent(new Event("native-ads"));
@@ -237,7 +246,7 @@
         AD.addListener("bannerAdSizeChanged", (size) => setAdHeight(size && size.height));
         AD.addListener("bannerAdFailedToLoad", () => setAdHeight(0));
       }
-      await AD.showBanner({ adId: BANNER_ID, adSize: "ADAPTIVE_BANNER", position: "BOTTOM_CENTER", margin: 0 });
+      await AD.showBanner({ adId: BANNER_ID, adSize: "ADAPTIVE_BANNER", position: "BOTTOM_CENTER", margin: 0, npa: !!info.noForm });
     } catch (err) {
       adsStarted = false;
       setAdHeight(0);
