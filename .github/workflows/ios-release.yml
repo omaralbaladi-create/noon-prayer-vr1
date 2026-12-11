@@ -6,6 +6,11 @@ name: iOS release (TestFlight)
 
 on:
   workflow_dispatch:
+    inputs:
+      admob_test:
+        description: "Use Google's sample test ads (for checking the ad plumbing). Leave off for the real build."
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -33,6 +38,8 @@ jobs:
           done
 
       - name: Create the iOS project
+        env:
+          ADMOB_TEST: ${{ inputs.admob_test && '1' || '0' }}
         run: ios-app/prepare.sh
 
       - name: Store the API key
@@ -58,7 +65,7 @@ jobs:
             CODE_SIGNING_REQUIRED=NO \
             CODE_SIGN_IDENTITY="" \
             DEVELOPMENT_TEAM="$TEAM_ID" \
-            MARKETING_VERSION=1.6.1 \
+            MARKETING_VERSION=1.7.0 \
             CURRENT_PROJECT_VERSION=${{ github.run_number }} | tail -40
           test ${PIPESTATUS[0]} -eq 0
 
@@ -68,6 +75,12 @@ jobs:
         run: |
           APP="$RUNNER_TEMP/App.xcarchive/Products/Applications/App.app"
           ls "$APP/PlugIns"
+          # Frameworks that ship inside the app (Google's ads libraries) arrive signed by Google; sign them ad hoc like the
+          # rest so the export step re-signs them for the App Store too.
+          if [ -d "$APP/Frameworks" ]; then
+            ls "$APP/Frameworks"
+            for fw in "$APP"/Frameworks/*.framework; do codesign --force --sign - "$fw"; done
+          fi
           codesign --force --sign - --entitlements ios-app/widget/NoorWidget.entitlements "$APP/PlugIns/NoorWidget.appex"
           codesign --force --sign - --entitlements ios-app/widget/App.entitlements "$APP"
           echo "--- app entitlements"; codesign -d --entitlements :- "$APP" 2>/dev/null
