@@ -123,6 +123,8 @@
       zakatWealth: "المال الخاضع للزكاة",
       zakatDue: "الزكاة الواجبة (2.5%)",
       zakatBasis: "أساس النصاب",
+      zakatBasisGold: "الذهب: 85 غرام",
+      zakatBasisSilver: "الفضة: 595 غرام",
       zakatGoldPrice: "سعر غرام الذهب عيار 24",
       zakatSilverPrice: "سعر غرام الفضة",
       zakatCash: "النقد",
@@ -325,6 +327,8 @@
       zakatWealth: "Zakatable wealth",
       zakatDue: "Zakat due (2.5%)",
       zakatBasis: "Nisab basis",
+      zakatBasisGold: "Gold: 85 g",
+      zakatBasisSilver: "Silver: 595 g",
       zakatGoldPrice: "24k gold price per gram",
       zakatSilverPrice: "Silver price per gram",
       zakatCash: "Cash",
@@ -459,6 +463,8 @@
     setTextIf("zakat-due-label", "zakatDue");
 
     setTextIf("zakat-basis-label", "zakatBasis");
+    setTextIf("zakat-basis-gold", "zakatBasisGold");
+    setTextIf("zakat-basis-silver", "zakatBasisSilver");
     setTextIf("zakat-gold-price-label", "zakatGoldPrice");
     setTextIf("zakat-silver-price-label", "zakatSilverPrice");
     setTextIf("zakat-cash-label", "zakatCash");
