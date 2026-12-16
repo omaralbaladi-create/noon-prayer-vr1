@@ -891,6 +891,21 @@
       });
   }
 
+  // Tapping the Quran tab opens the reader full screen at the last read verse.
+  // The close button returns to the Quran page (plan, reminder, surah list, bookmarks).
+  function bindTab() {
+    const btn = document.querySelector('#main-nav-tabs .tab-btn[data-tab="quran"]');
+    if (!btn || btn.dataset.qrBound) return;
+    btn.dataset.qrBound = "1";
+    btn.addEventListener("click", () => {
+      setTimeout(() => {
+        const last = state().last;
+        openReader(last ? last.s : 1, last ? last.a : 1);
+      }, 0);
+    });
+  }
+  bindTab();
+
   window.Quran = { render, init, openReader, reminderRows, checkReminder };
 
   // After the saved state has loaded: fetch the surah list and send the reminder schedule to the phone app.
