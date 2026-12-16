@@ -264,6 +264,7 @@
   function check() {
     // The Android app fires alerts natively; do not also fire them from the page.
     if (window.Native?.isNative?.()) return;
+    window.Quran?.checkReminder?.();
     const cfg = settings();
     if (!cfg.enabled && !cfg.audioEnabled) return;
     if (!window.Prayer?.buildPrayerTimes) return;

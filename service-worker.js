@@ -28,6 +28,8 @@ const CORE_ASSETS = [
   "./assets/js/native.js",
   "./assets/js/gold.js",
   "./assets/js/ramadan.js",
+  "./assets/js/quran.js",
+  "./assets/data/quran/meta.json",
   "./assets/js/app.js",
   "./assets/data/azkar.js",
   "./assets/icons/icon-512.png",
@@ -195,6 +197,12 @@ self.addEventListener("fetch", (event) => {
   }
 
   if (/\.(png|jpe?g|svg|webp|ico)$/i.test(url.pathname)) {
+    event.respondWith(cacheFirst(request));
+    return;
+  }
+
+  // Quran text and tafsir never change: serve from the cache once downloaded.
+  if (/\/assets\/data\/(quran|tafsir)\/\d+\.json$/.test(url.pathname)) {
     event.respondWith(cacheFirst(request));
     return;
   }

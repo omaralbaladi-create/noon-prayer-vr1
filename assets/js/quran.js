@@ -1,0 +1,898 @@
+(function () {
+  // Quran reader: surah/juz browser, "last read" memory, bookmarks, tap-a-verse tafsir (Al-Muyassar),
+  // a daily reading plan and a daily reminder.
+  //
+  // Data lives in assets/data/quran/<n>.json (verse text), assets/data/tafsir/<n>.json (Al-Muyassar)
+  // and assets/data/quran/meta.json (surah names, verse counts, juz starts). Files are loaded per surah
+  // and cached by the service worker, so reading works offline after the first open.
+  // Everything the reader saves is in APP_STATE.quran.
+
+  const TOTAL = 6236;
+  const REMINDER_DAYS = 7; // how many days of reminders the phone app schedules ahead
+  const FIRED_KEY = "noor-quran-fired";
+  const GOALS = [0, 30, 60, 90, 180, 365];
+
+  const STR = {
+    ar: {
+      title: "قراءة القرآن",
+      continue: "تابع القراءة",
+      startFrom: "ابدأ من سورة الفاتحة",
+      verse: "آية",
+      surah: "سورة",
+      juz: "الجزء",
+      goalLabel: "خطة الختمة",
+      goalOff: "بدون خطة",
+      goalDays: (d) => `ختمة خلال ${d} يومًا`,
+      today: "ورد اليوم",
+      todayRange: (a, b, n) => `من ${a} إلى ${b} (${n} آية)`,
+      remaining: (n) => `المتبقي اليوم: ${n} آية`,
+      todayDone: "أتممت ورد اليوم، بارك الله فيك",
+      khatmDone: "ما شاء الله، أتممت الختمة",
+      newKhatm: "بدء ختمة جديدة",
+      readToday: "اقرأ ورد اليوم",
+      reminderOn: "تذكير يومي بالقراءة",
+      reminderTime: "وقت التذكير",
+      notifBlocked: "الإشعارات محظورة في المتصفح. فعّلها من إعدادات الموقع.",
+      notifWeb: "في المتصفح يصلك التذكير أثناء فتح التطبيق. في تطبيق الجوال يصلك دائمًا.",
+      browse: "تصفح",
+      surahs: "السور",
+      juzs: "الأجزاء",
+      search: "ابحث عن سورة",
+      bookmarks: "العلامات المحفوظة",
+      none: "لا توجد نتائج",
+      close: "إغلاق",
+      back: "رجوع",
+      smaller: "تصغير الخط",
+      larger: "تكبير الخط",
+      prevSurah: "السورة السابقة",
+      nextSurah: "السورة التالية",
+      tafsir: "التفسير الميسر",
+      tafsirLoading: "جارٍ تحميل التفسير...",
+      tafsirFail: "تعذر تحميل التفسير. تحقق من الاتصال ثم أعد المحاولة.",
+      bookmark: "حفظ علامة",
+      unbookmark: "إزالة العلامة",
+      setLast: "اجعلها آخر قراءة",
+      lastSet: "تم الحفظ",
+      prevVerse: "الآية السابقة",
+      nextVerse: "الآية التالية",
+      loadFail: "تعذر تحميل السورة. تحقق من الاتصال.",
+      credit: "نص المصحف من موقع quranenc.com. التفسير الميسر: مجمع الملك فهد لطباعة المصحف الشريف.",
+      notifTitle: "ورد القرآن",
+      notifLast: (name, a) => `أكمل قراءتك من ${name} آية ${a}`,
+      notifPlan: (n, from) => `ورد اليوم ${n} آية، ابدأ من ${from}`,
+      notifStart: "حان وقت وردك من القرآن"
+    },
+    en: {
+      title: "Read the Quran",
+      continue: "Continue reading",
+      startFrom: "Start from Al-Fatihah",
+      verse: "Verse",
+      surah: "Surah",
+      juz: "Juz",
+      goalLabel: "Khatm plan",
+      goalOff: "No plan",
+      goalDays: (d) => `Finish in ${d} days`,
+      today: "Today's reading",
+      todayRange: (a, b, n) => `${a} to ${b} (${n} verses)`,
+      remaining: (n) => `Left today: ${n} verses`,
+      todayDone: "Today's reading is done. May Allah bless you",
+      khatmDone: "You have completed the Quran",
+      newKhatm: "Start a new khatm",
+      readToday: "Read today's portion",
+      reminderOn: "Daily reading reminder",
+      reminderTime: "Reminder time",
+      notifBlocked: "Notifications are blocked in the browser. Allow them in the site settings.",
+      notifWeb: "In a browser the reminder arrives while the app is open. In the phone app it always arrives.",
+      browse: "Browse",
+      surahs: "Surahs",
+      juzs: "Juz",
+      search: "Search for a surah",
+      bookmarks: "Saved bookmarks",
+      none: "No results",
+      close: "Close",
+      back: "Back",
+      smaller: "Smaller text",
+      larger: "Larger text",
+      prevSurah: "Previous surah",
+      nextSurah: "Next surah",
+      tafsir: "Tafsir Al-Muyassar (Arabic)",
+      tafsirLoading: "Loading tafsir...",
+      tafsirFail: "Could not load the tafsir. Check your connection and try again.",
+      bookmark: "Save bookmark",
+      unbookmark: "Remove bookmark",
+      setLast: "Set as last read",
+      lastSet: "Saved",
+      prevVerse: "Previous verse",
+      nextVerse: "Next verse",
+      loadFail: "Could not load the surah. Check your connection.",
+      credit: "Quran text: quranenc.com. Tafsir Al-Muyassar: King Fahd Glorious Quran Printing Complex.",
+      notifTitle: "Quran reading",
+      notifLast: (name, a) => `Continue from ${name}, verse ${a}`,
+      notifPlan: (n, from) => `Today's reading is ${n} verses, start from ${from}`,
+      notifStart: "It is time for your Quran reading"
+    }
+  };
+
+  let META = null;
+  let OFFSETS = null; // OFFSETS[s - 1] = number of verses before surah s
+  const cache = { quran: {}, tafsir: {} };
+  let reader = null; // { s, sheetAt } while the reader is open
+  let saveTimer = null;
+  let scrollTimer = null;
+  let searchText = ""; // kept across re-renders so a refresh never wipes what the user typed
+  let browseMode = "surah";
+
+  // ---------------------------------------------------------------
+  // Helpers
+  // ---------------------------------------------------------------
+  function lang() {
+    return window.I18N?.getLang?.() === "en" ? "en" : "ar";
+  }
+
+  function t(key) {
+    return STR[lang()][key];
+  }
+
+  function qs(id) {
+    return document.getElementById(id);
+  }
+
+  function el(tag, cls, text) {
+    const node = document.createElement(tag);
+    if (cls) node.className = cls;
+    if (text != null) node.textContent = text;
+    return node;
+  }
+
+  function state() {
+    const st = window.APP_STATE;
+    if (!st.quran || typeof st.quran !== "object") st.quran = {};
+    const q = st.quran;
+    if (!Array.isArray(q.bookmarks)) q.bookmarks = [];
+    if (!q.reminder || typeof q.reminder !== "object") q.reminder = { enabled: false, time: "21:00" };
+    if (!q.plan || typeof q.plan !== "object") q.plan = { day: "", startIdx: 0 };
+    if (!Number.isFinite(Number(q.goalDays))) q.goalDays = 0;
+    if (!Number.isFinite(Number(q.fontScale)) || q.fontScale < 0.8 || q.fontScale > 2) q.fontScale = 1;
+    return q;
+  }
+
+  function save() {
+    clearTimeout(saveTimer);
+    saveTimer = setTimeout(() => window.StorageAPI?.saveState?.(), 250);
+  }
+
+  function dayKey(date) {
+    const d = date || new Date();
+    const m = String(d.getMonth() + 1).padStart(2, "0");
+    const day = String(d.getDate()).padStart(2, "0");
+    return `${d.getFullYear()}-${m}-${day}`;
+  }
+
+  async function loadJSON(url) {
+    const res = await fetch(url);
+    if (!res.ok) throw new Error(`${url}: ${res.status}`);
+    return res.json();
+  }
+
+  function getMeta() {
+    if (META) return Promise.resolve(META);
+    return loadJSON("./assets/data/quran/meta.json").then((m) => {
+      META = m;
+      OFFSETS = [];
+      let count = 0;
+      m.surahs.forEach((s) => {
+        OFFSETS.push(count);
+        count += s.v;
+      });
+      return m;
+    });
+  }
+
+  function getSurah(kind, n) {
+    if (cache[kind][n]) return Promise.resolve(cache[kind][n]);
+    return loadJSON(`./assets/data/${kind}/${n}.json`).then((rows) => {
+      cache[kind][n] = rows;
+      return rows;
+    });
+  }
+
+  function surahName(n) {
+    const s = META.surahs[n - 1];
+    return lang() === "ar" ? s.ar : s.en;
+  }
+
+  // Position of a verse in the whole Quran, 1..6236
+  function toIdx(s, a) {
+    return OFFSETS[s - 1] + a;
+  }
+
+  function fromIdx(i) {
+    const idx = Math.min(TOTAL, Math.max(1, i));
+    let s = META.surahs.length;
+    while (s > 1 && OFFSETS[s - 1] >= idx) s -= 1;
+    return { s, a: idx - OFFSETS[s - 1] };
+  }
+
+  function lastIdx() {
+    const last = state().last;
+    if (!last || !META) return 0;
+    return toIdx(last.s, last.a);
+  }
+
+  function arabicNumber(n) {
+    return String(n).replace(/\d/g, (d) => "٠١٢٣٤٥٦٧٨٩"[d]);
+  }
+
+  function place(i) {
+    const p = fromIdx(i);
+    return `${surahName(p.s)} ${t("verse")} ${p.a}`;
+  }
+
+  function juzOf(s, a) {
+    const idx = toIdx(s, a);
+    let j = 1;
+    META.juz.forEach((start, i) => {
+      if (toIdx(start[0], start[1]) <= idx) j = i + 1;
+    });
+    return j;
+  }
+
+  // ---------------------------------------------------------------
+  // Daily plan
+  // ---------------------------------------------------------------
+  function ensurePlanDay() {
+    const q = state();
+    const li = lastIdx();
+    const today = dayKey();
+    if (q.plan.day !== today || li < q.plan.startIdx) {
+      q.plan.day = today;
+      q.plan.startIdx = li;
+      save();
+    }
+  }
+
+  function portion() {
+    const q = state();
+    const goal = Number(q.goalDays) || 0;
+    if (!goal) return null;
+    ensurePlanDay();
+    const per = Math.ceil(TOTAL / goal);
+    const start = q.plan.startIdx + 1;
+    const end = Math.min(TOTAL, q.plan.startIdx + per);
+    return { per, start, end, finished: start > TOTAL };
+  }
+
+  // ---------------------------------------------------------------
+  // Home (inside the Quran tab)
+  // ---------------------------------------------------------------
+  function section(titleText) {
+    const wrap = el("div", "card qr-card");
+    if (titleText) wrap.appendChild(el("h3", "section-title", titleText));
+    return wrap;
+  }
+
+  function renderContinue(root) {
+    const q = state();
+    const card = section(t("title"));
+    const btn = el("button", "btn-primary qr-continue");
+    btn.type = "button";
+    if (q.last) {
+      btn.textContent = `${t("continue")}: ${surahName(q.last.s)} ${t("verse")} ${q.last.a}`;
+      btn.onclick = () => openReader(q.last.s, q.last.a);
+    } else {
+      btn.textContent = t("startFrom");
+      btn.onclick = () => openReader(1, 1);
+    }
+    card.appendChild(btn);
+    root.appendChild(card);
+  }
+
+  function renderPlan(root) {
+    const q = state();
+    const card = section(t("goalLabel"));
+
+    const sel = el("select");
+    sel.id = "qr-goal";
+    GOALS.forEach((g) => {
+      const opt = el("option", null, g ? t("goalDays")(g) : t("goalOff"));
+      opt.value = String(g);
+      sel.appendChild(opt);
+    });
+    sel.value = String(GOALS.includes(Number(q.goalDays)) ? Number(q.goalDays) : 0);
+    sel.onchange = () => {
+      q.goalDays = Number(sel.value) || 0;
+      q.plan = { day: "", startIdx: 0 };
+      window.StorageAPI?.saveState?.();
+      render();
+      window.Native?.scheduleSync?.();
+    };
+    const group = el("div", "input-group");
+    group.appendChild(sel);
+    card.appendChild(group);
+
+    const p = portion();
+    if (p) {
+      const box = el("div", "qr-today");
+      box.appendChild(el("p", "center-strong", t("today")));
+      if (p.finished) {
+        box.appendChild(el("p", "section-subtitle", t("khatmDone")));
+        const again = el("button", "btn-secondary");
+        again.type = "button";
+        again.textContent = t("newKhatm");
+        again.onclick = () => {
+          q.last = null;
+          q.plan = { day: "", startIdx: 0 };
+          window.StorageAPI?.saveState?.();
+          render();
+        };
+        box.appendChild(again);
+      } else {
+        box.appendChild(el("p", "section-subtitle", t("todayRange")(place(p.start), place(p.end), p.end - p.start + 1)));
+        const li = lastIdx();
+        const total = p.end - q.plan.startIdx;
+        const done = Math.max(0, Math.min(total, li - q.plan.startIdx));
+        const shell = el("div", "progress-shell");
+        const fill = el("div", "progress-fill");
+        fill.style.width = `${Math.round((done / Math.max(1, total)) * 100)}%`;
+        shell.appendChild(fill);
+        box.appendChild(shell);
+        box.appendChild(el("p", "section-subtitle", li >= p.end ? t("todayDone") : t("remaining")(p.end - li)));
+        const go = el("button", "btn-secondary");
+        go.type = "button";
+        go.textContent = t("readToday");
+        go.onclick = () => {
+          const target = fromIdx(Math.min(Math.max(li + 1, p.start), TOTAL));
+          openReader(target.s, target.a);
+        };
+        box.appendChild(go);
+      }
+      card.appendChild(box);
+    }
+
+    // Reminder
+    const rem = el("div", "qr-reminder");
+    const row = el("label", "qr-check");
+    const cb = el("input");
+    cb.type = "checkbox";
+    cb.id = "qr-reminder-on";
+    cb.checked = !!q.reminder.enabled;
+    row.appendChild(cb);
+    row.appendChild(el("span", null, t("reminderOn")));
+    rem.appendChild(row);
+
+    const timeGroup = el("div", "input-group");
+    const timeLabel = el("label", null, t("reminderTime"));
+    timeLabel.setAttribute("for", "qr-reminder-time");
+    const time = el("input");
+    time.type = "time";
+    time.id = "qr-reminder-time";
+    time.value = /^\d{2}:\d{2}$/.test(q.reminder.time) ? q.reminder.time : "21:00";
+    timeGroup.appendChild(timeLabel);
+    timeGroup.appendChild(time);
+    timeGroup.classList.toggle("hidden", !q.reminder.enabled);
+    rem.appendChild(timeGroup);
+
+    const note = el("p", "section-subtitle");
+    rem.appendChild(note);
+    const updateNote = () => {
+      const stt = window.Alerts?.notificationState?.();
+      if (!cb.checked) note.textContent = "";
+      else if (stt === "blocked") note.textContent = t("notifBlocked");
+      else if (!window.Native?.isNative?.()) note.textContent = t("notifWeb");
+      else note.textContent = "";
+    };
+    updateNote();
+
+    cb.onchange = async () => {
+      q.reminder.enabled = cb.checked;
+      timeGroup.classList.toggle("hidden", !cb.checked);
+      if (cb.checked) {
+        try {
+          await window.Alerts?.ensurePermission?.();
+        } catch (_) {}
+      }
+      window.StorageAPI?.saveState?.();
+      window.Native?.scheduleSync?.();
+      updateNote();
+    };
+    time.onchange = () => {
+      if (/^\d{2}:\d{2}$/.test(time.value)) q.reminder.time = time.value;
+      window.StorageAPI?.saveState?.();
+      window.Native?.scheduleSync?.();
+    };
+    card.appendChild(rem);
+    root.appendChild(card);
+  }
+
+  function renderBrowse(root) {
+    const q = state();
+    const card = section(t("browse"));
+    const tabs = el("div", "qr-tabs");
+    const bSurah = el("button", "btn-secondary", t("surahs"));
+    const bJuz = el("button", "btn-ghost", t("juzs"));
+    [bSurah, bJuz].forEach((b) => (b.type = "button"));
+    tabs.appendChild(bSurah);
+    tabs.appendChild(bJuz);
+    card.appendChild(tabs);
+
+    const search = el("input");
+    search.type = "search";
+    search.placeholder = t("search");
+    search.setAttribute("aria-label", t("search"));
+    search.className = "qr-search";
+    search.value = searchText;
+    card.appendChild(search);
+
+    const list = el("div", "qr-list");
+    card.appendChild(list);
+    const empty = el("p", "section-subtitle hidden", t("none"));
+    card.appendChild(empty);
+
+    let mode = browseMode;
+    const draw = () => {
+      list.innerHTML = "";
+      const norm = (x) => String(x).toLowerCase().replace(/[^a-z0-9\u0621-\u064a]/g, "");
+      const needle = norm(search.value);
+      let shown = 0;
+      if (mode === "surah") {
+        META.surahs.forEach((s) => {
+          const label = `${s.n}. ${lang() === "ar" ? s.ar : s.en}`;
+          if (needle && !norm(`${s.n}${s.ar}${s.en}`).includes(needle)) return;
+          const b = el("button", "juz-btn qr-item", label);
+          b.type = "button";
+          b.onclick = () => openReader(s.n, 1);
+          list.appendChild(b);
+          shown += 1;
+        });
+      } else {
+        META.juz.forEach((start, i) => {
+          const label = `${t("juz")} ${i + 1}`;
+          if (needle && !norm(`${label}${start[0]}`).includes(needle)) return;
+          const b = el("button", "juz-btn qr-item", `${label} • ${surahName(start[0])} ${start[1]}`);
+          b.type = "button";
+          b.onclick = () => openReader(start[0], start[1]);
+          list.appendChild(b);
+          shown += 1;
+        });
+      }
+      empty.classList.toggle("hidden", shown > 0);
+    };
+    const setMode = (m) => {
+      mode = m;
+      browseMode = m;
+      bSurah.className = m === "surah" ? "btn-secondary" : "btn-ghost";
+      bJuz.className = m === "juz" ? "btn-secondary" : "btn-ghost";
+      draw();
+    };
+    bSurah.onclick = () => setMode("surah");
+    bJuz.onclick = () => setMode("juz");
+    search.oninput = () => {
+      searchText = search.value;
+      draw();
+    };
+    setMode(mode);
+    root.appendChild(card);
+
+    if (q.bookmarks.length) {
+      const bm = section(t("bookmarks"));
+      const wrap = el("div", "qr-bookmarks");
+      q.bookmarks.forEach((b) => {
+        const row = el("div", "qr-bm-row");
+        const open = el("button", "btn-ghost qr-bm-open", `${surahName(b.s)} ${t("verse")} ${b.a}`);
+        open.type = "button";
+        open.onclick = () => openReader(b.s, b.a);
+        const del = el("button", "btn-ghost qr-bm-del", "✕");
+        del.type = "button";
+        del.setAttribute("aria-label", t("unbookmark"));
+        del.onclick = () => {
+          q.bookmarks = q.bookmarks.filter((x) => !(x.s === b.s && x.a === b.a));
+          window.StorageAPI?.saveState?.();
+          render();
+        };
+        row.appendChild(open);
+        row.appendChild(del);
+        wrap.appendChild(row);
+      });
+      bm.appendChild(wrap);
+      root.appendChild(bm);
+    }
+
+    root.appendChild(el("p", "section-subtitle qr-credit", t("credit")));
+  }
+
+  async function render() {
+    const root = qs("quran-app");
+    if (!root) return;
+    try {
+      await getMeta();
+    } catch (_) {
+      root.innerHTML = "";
+      root.appendChild(el("p", "section-subtitle", t("loadFail")));
+      return;
+    }
+    root.innerHTML = "";
+    renderContinue(root);
+    renderPlan(root);
+    renderBrowse(root);
+  }
+
+  // ---------------------------------------------------------------
+  // Reader
+  // ---------------------------------------------------------------
+  function ensureReaderDom() {
+    let node = qs("quran-reader");
+    if (node) return node;
+
+    node = el("div", "qr-reader hidden");
+    node.id = "quran-reader";
+    node.setAttribute("role", "dialog");
+    node.setAttribute("aria-modal", "true");
+
+    const head = el("div", "qr-head");
+    const close = el("button", "btn-ghost qr-x", "✕");
+    close.type = "button";
+    close.id = "qr-close";
+    const title = el("div", "qr-title");
+    title.id = "qr-title";
+    const sizes = el("div", "qr-sizes");
+    const minus = el("button", "btn-ghost", "A−");
+    const plus = el("button", "btn-ghost", "A+");
+    [minus, plus].forEach((b) => (b.type = "button"));
+    minus.id = "qr-smaller";
+    plus.id = "qr-larger";
+    sizes.appendChild(minus);
+    sizes.appendChild(plus);
+    head.appendChild(close);
+    head.appendChild(title);
+    head.appendChild(sizes);
+
+    const body = el("div", "qr-body");
+    body.id = "qr-body";
+
+    const sheet = el("div", "qr-sheet hidden");
+    sheet.id = "qr-sheet";
+
+    node.appendChild(head);
+    node.appendChild(body);
+    node.appendChild(sheet);
+    document.body.appendChild(node);
+
+    close.onclick = closeReader;
+    minus.onclick = () => changeFont(-0.1);
+    plus.onclick = () => changeFont(0.1);
+    body.addEventListener("scroll", onReaderScroll, { passive: true });
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape" && reader) closeReader();
+    });
+    return node;
+  }
+
+  function applyFont() {
+    const node = qs("quran-reader");
+    if (node) node.style.setProperty("--qf", String(state().fontScale));
+  }
+
+  function changeFont(delta) {
+    const q = state();
+    q.fontScale = Math.min(1.8, Math.max(0.8, Math.round((q.fontScale + delta) * 10) / 10));
+    applyFont();
+    window.StorageAPI?.saveState?.();
+  }
+
+  function setLast(s, a) {
+    const q = state();
+    if (q.last && q.last.s === s && q.last.a === a) return;
+    q.last = { s, a };
+    save();
+  }
+
+  function onReaderScroll() {
+    clearTimeout(scrollTimer);
+    scrollTimer = setTimeout(() => {
+      if (!reader) return;
+      const body = qs("qr-body");
+      const top = body.getBoundingClientRect().top + 24;
+      const verses = body.querySelectorAll(".qv");
+      for (let i = 0; i < verses.length; i += 1) {
+        if (verses[i].getBoundingClientRect().bottom > top) {
+          const a = Number(verses[i].dataset.a);
+          setLast(reader.s, a);
+          qs("qr-title").textContent = `${surahName(reader.s)} • ${t("juz")} ${juzOf(reader.s, a)}`;
+          break;
+        }
+      }
+    }, 400);
+  }
+
+  async function openReader(s, a) {
+    try {
+      await getMeta();
+    } catch (_) {
+      return;
+    }
+    const node = ensureReaderDom();
+    applyFont();
+    reader = { s, sheetAt: 0 };
+    node.classList.remove("hidden");
+    document.body.classList.add("qr-open");
+    qs("qr-title").textContent = `${surahName(s)} • ${t("juz")} ${juzOf(s, a || 1)}`;
+    closeSheet();
+
+    const body = qs("qr-body");
+    body.innerHTML = "";
+    body.appendChild(el("p", "section-subtitle", "..."));
+
+    let verses;
+    try {
+      verses = await getSurah("quran", s);
+    } catch (_) {
+      body.innerHTML = "";
+      body.appendChild(el("p", "section-subtitle", t("loadFail")));
+      return;
+    }
+    if (!reader || reader.s !== s) return; // user moved on while it loaded
+
+    body.innerHTML = "";
+    if (s !== 1 && s !== 9) {
+      body.appendChild(el("p", "qr-bismillah", "بِسْمِ ٱللَّهِ ٱلرَّحْمَٰنِ ٱلرَّحِيمِ"));
+    }
+    const text = el("div", "qr-text");
+    text.setAttribute("dir", "rtl");
+    text.setAttribute("lang", "ar");
+    verses.forEach((v, i) => {
+      const num = i + 1;
+      const span = el("span", "qv");
+      span.dataset.a = String(num);
+      span.appendChild(document.createTextNode(`${v} `));
+      span.appendChild(el("span", "qn", `﴿${arabicNumber(num)}﴾`));
+      span.appendChild(document.createTextNode(" "));
+      span.onclick = () => openSheet(s, num);
+      text.appendChild(span);
+    });
+    body.appendChild(text);
+
+    const nav = el("div", "qr-nav");
+    const prev = el("button", "btn-secondary", t("prevSurah"));
+    const next = el("button", "btn-secondary", t("nextSurah"));
+    [prev, next].forEach((b) => (b.type = "button"));
+    prev.disabled = s <= 1;
+    next.disabled = s >= 114;
+    prev.onclick = () => openReader(s - 1, 1);
+    next.onclick = () => openReader(s + 1, 1);
+    nav.appendChild(prev);
+    nav.appendChild(next);
+    body.appendChild(nav);
+
+    if (a && a > 1) {
+      const target = body.querySelector(`.qv[data-a="${a}"]`);
+      if (target) target.scrollIntoView({ block: "start" });
+    } else {
+      body.scrollTop = 0;
+    }
+  }
+
+  function closeReader() {
+    const node = qs("quran-reader");
+    if (node) node.classList.add("hidden");
+    document.body.classList.remove("qr-open");
+    clearTimeout(scrollTimer);
+    reader = null;
+    window.StorageAPI?.saveState?.();
+    render();
+    window.Native?.scheduleSync?.();
+  }
+
+  // ---------------------------------------------------------------
+  // Verse sheet: text + tafsir
+  // ---------------------------------------------------------------
+  function isBookmarked(s, a) {
+    return state().bookmarks.some((b) => b.s === s && b.a === a);
+  }
+
+  function highlight(a) {
+    const body = qs("qr-body");
+    if (!body) return;
+    body.querySelectorAll(".qv.sel").forEach((n) => n.classList.remove("sel"));
+    if (a) {
+      const node = body.querySelector(`.qv[data-a="${a}"]`);
+      if (node) node.classList.add("sel");
+    }
+  }
+
+  function closeSheet() {
+    const sheet = qs("qr-sheet");
+    if (sheet) sheet.classList.add("hidden");
+    if (reader) reader.sheetAt = 0;
+    highlight(0);
+  }
+
+  async function openSheet(s, a) {
+    const sheet = qs("qr-sheet");
+    if (!sheet || !reader) return;
+    reader.sheetAt = a;
+    highlight(a);
+    sheet.classList.remove("hidden");
+    sheet.innerHTML = "";
+
+    const total = META.surahs[s - 1].v;
+    const top = el("div", "qr-sheet-top");
+    top.appendChild(el("strong", null, `${surahName(s)} • ${t("verse")} ${a}`));
+    const x = el("button", "btn-ghost qr-x", "✕");
+    x.type = "button";
+    x.setAttribute("aria-label", t("close"));
+    x.onclick = closeSheet;
+    top.appendChild(x);
+    sheet.appendChild(top);
+
+    const verseBox = el("p", "qr-sheet-verse");
+    verseBox.setAttribute("dir", "rtl");
+    verseBox.setAttribute("lang", "ar");
+    sheet.appendChild(verseBox);
+
+    sheet.appendChild(el("p", "center-strong", t("tafsir")));
+    const tafsirBox = el("p", "qr-tafsir", t("tafsirLoading"));
+    tafsirBox.setAttribute("dir", "rtl");
+    tafsirBox.setAttribute("lang", "ar");
+    sheet.appendChild(tafsirBox);
+
+    const actions = el("div", "qr-actions");
+    const prev = el("button", "btn-ghost", "◀");
+    const next = el("button", "btn-ghost", "▶");
+    prev.type = next.type = "button";
+    prev.setAttribute("aria-label", t("prevVerse"));
+    next.setAttribute("aria-label", t("nextVerse"));
+    prev.disabled = a <= 1;
+    next.disabled = a >= total;
+    prev.onclick = () => gotoVerse(s, a - 1);
+    next.onclick = () => gotoVerse(s, a + 1);
+
+    const bm = el("button", "btn-secondary", isBookmarked(s, a) ? t("unbookmark") : t("bookmark"));
+    bm.type = "button";
+    bm.onclick = () => {
+      const q = state();
+      if (isBookmarked(s, a)) q.bookmarks = q.bookmarks.filter((b) => !(b.s === s && b.a === a));
+      else q.bookmarks.push({ s, a });
+      window.StorageAPI?.saveState?.();
+      bm.textContent = isBookmarked(s, a) ? t("unbookmark") : t("bookmark");
+    };
+
+    const last = el("button", "btn-secondary", t("setLast"));
+    last.type = "button";
+    last.onclick = () => {
+      state().last = { s, a };
+      window.StorageAPI?.saveState?.();
+      last.textContent = t("lastSet");
+    };
+
+    actions.appendChild(prev);
+    actions.appendChild(bm);
+    actions.appendChild(last);
+    actions.appendChild(next);
+    sheet.appendChild(actions);
+
+    getSurah("quran", s)
+      .then((rows) => {
+        if (reader && reader.sheetAt === a) verseBox.textContent = rows[a - 1] || "";
+      })
+      .catch(() => {});
+    getSurah("tafsir", s)
+      .then((rows) => {
+        if (reader && reader.sheetAt === a) tafsirBox.textContent = rows[a - 1] || "";
+      })
+      .catch(() => {
+        if (reader && reader.sheetAt === a) tafsirBox.textContent = t("tafsirFail");
+      });
+  }
+
+  function gotoVerse(s, a) {
+    const body = qs("qr-body");
+    const node = body && body.querySelector(`.qv[data-a="${a}"]`);
+    if (node) node.scrollIntoView({ block: "center" });
+    openSheet(s, a);
+  }
+
+  // ---------------------------------------------------------------
+  // Reminder
+  // ---------------------------------------------------------------
+  function reminderText() {
+    const L = STR[lang()];
+    if (!META) return { title: L.notifTitle, body: L.notifStart };
+    const q = state();
+    const p = portion();
+    const li = lastIdx();
+    if (p && !p.finished) {
+      const from = fromIdx(Math.min(Math.max(li + 1, p.start), TOTAL));
+      return { title: L.notifTitle, body: L.notifPlan(p.end - p.start + 1, `${surahName(from.s)} ${from.a}`) };
+    }
+    if (q.last) return { title: L.notifTitle, body: L.notifLast(surahName(q.last.s), q.last.a) };
+    return { title: L.notifTitle, body: L.notifStart };
+  }
+
+  function reminderTime(date) {
+    const q = state();
+    const parts = /^(\d{2}):(\d{2})$/.exec(q.reminder.time || "21:00") || ["", "21", "00"];
+    return new Date(date.getFullYear(), date.getMonth(), date.getDate(), Number(parts[1]), Number(parts[2]), 0);
+  }
+
+  // Rows for the phone app's scheduler (same shape as the prayer alerts).
+  function reminderRows(days) {
+    const q = state();
+    if (!q.reminder.enabled) return [];
+    const msg = reminderText();
+    const now = Date.now();
+    const rows = [];
+    const base = new Date();
+    const count = Number(days) > 0 ? Number(days) : REMINDER_DAYS;
+    for (let d = 0; d < count; d += 1) {
+      const day = new Date(base.getFullYear(), base.getMonth(), base.getDate() + d, 12, 0, 0);
+      const at = reminderTime(day).getTime();
+      if (at > now + 5000) {
+        rows.push({ t: at, key: `quran-${at}`, title: msg.title, body: msg.body, voice: "makkah", audio: false, notify: true });
+      }
+    }
+    return rows;
+  }
+
+  async function showWebNotification(title, body) {
+    if (!("Notification" in window) || Notification.permission !== "granted") return false;
+    const options = {
+      body,
+      tag: "noor-quran-daily",
+      icon: "./assets/icons/icon-512.png",
+      lang: lang(),
+      dir: lang() === "ar" ? "rtl" : "ltr"
+    };
+    try {
+      const reg = await navigator.serviceWorker?.getRegistration?.();
+      if (reg && typeof reg.showNotification === "function") {
+        await reg.showNotification(title, options);
+        return true;
+      }
+    } catch (_) {}
+    try {
+      new Notification(title, options);
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  // Browser only: called every few seconds by alerts.js while the page is open.
+  function checkReminder() {
+    if (window.Native?.isNative?.()) return;
+    const q = state();
+    if (!q.reminder.enabled) return;
+    const now = new Date();
+    const age = now.getTime() - reminderTime(now).getTime();
+    if (age < 0 || age > 2 * 60 * 1000) return;
+    let fired = "";
+    try {
+      fired = localStorage.getItem(FIRED_KEY) || "";
+    } catch (_) {}
+    const today = dayKey(now);
+    if (fired === today) return;
+    try {
+      localStorage.setItem(FIRED_KEY, today);
+    } catch (_) {}
+    getMeta()
+      .catch(() => null)
+      .then(() => {
+        const msg = reminderText();
+        showWebNotification(msg.title, msg.body);
+      });
+  }
+
+  function init() {
+    getMeta()
+      .catch(() => null)
+      .then(() => {
+        render();
+        window.Native?.scheduleSync?.();
+      });
+  }
+
+  window.Quran = { render, init, openReader, reminderRows, checkReminder };
+
+  // After the saved state has loaded: fetch the surah list and send the reminder schedule to the phone app.
+  setTimeout(init, 1500);
+})();

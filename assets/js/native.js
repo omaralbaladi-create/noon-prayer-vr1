@@ -45,8 +45,9 @@
   function buildSchedule() {
     const cfg = settings();
     const alerts = window.Alerts;
-    if (!window.Prayer?.buildPrayerTimes || !alerts?.messages) return [];
-    if (!cfg.enabled && !cfg.audioEnabled) return [];
+    const quranRows = window.Quran?.reminderRows ? window.Quran.reminderRows(7) : [];
+    if (!window.Prayer?.buildPrayerTimes || !alerts?.messages) return quranRows;
+    if (!cfg.enabled && !cfg.audioEnabled) return quranRows;
 
     const offset = Number(cfg.reminderOffset) || 0;
     const voice = cfg.adhanAudio === "madinah" ? "madinah" : "makkah";
@@ -82,6 +83,7 @@
     // buildPrayerTimes remembers the last date it was given; point it back at today.
     window.Prayer.buildPrayerTimes(new Date());
 
+    quranRows.forEach((r) => rows.push(r));
     rows.sort((a, b) => a.t - b.t);
     return rows;
   }

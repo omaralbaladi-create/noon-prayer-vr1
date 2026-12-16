@@ -1152,6 +1152,7 @@
   }
 
   function renderQuran() {
+    window.Quran?.render?.();
     const grid = window.DOM.qs("juz-grid");
     if (!grid) return;
 

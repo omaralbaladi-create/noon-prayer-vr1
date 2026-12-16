@@ -97,6 +97,15 @@
         quranDone: []
       },
 
+      quran: {
+        last: null,
+        bookmarks: [],
+        goalDays: 0,
+        reminder: { enabled: false, time: "21:00" },
+        plan: { day: "", startIdx: 0 },
+        fontScale: 1
+      },
+
       cityData: {
         favorites: [],
         recent: []
