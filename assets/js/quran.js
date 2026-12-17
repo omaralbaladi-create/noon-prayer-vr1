@@ -643,7 +643,7 @@
       const num = i + 1;
       const span = el("span", "qv");
       span.dataset.a = String(num);
-      span.appendChild(document.createTextNode(`${v} `));
+      span.appendChild(document.createTextNode(`${v}\u00A0`)); // no-break space keeps the verse number on the same line as the last word
       span.appendChild(el("span", "qn", `﴿${arabicNumber(num)}﴾`));
       span.appendChild(document.createTextNode(" "));
       span.onclick = () => openSheet(s, num);
