@@ -38,6 +38,13 @@
       todayDone: "أتممت ورد اليوم، بارك الله فيك",
       khatmDone: "ما شاء الله، أتممت الختمة",
       newKhatm: "بدء ختمة جديدة",
+      searchBtn: "🔍 ابحث في آيات القرآن",
+      searchHint: "اكتب كلمة أو أكثر من الآية، أو رقم السورة والآية مثل 2:255",
+      searchLoading: "جارٍ تجهيز البحث...",
+      searchNone: "لا توجد آيات مطابقة",
+      searchCount: (n) => `${n} آية`,
+      searchMore: "عرض المزيد",
+      searchGo: (s, a) => `اذهب إلى ${s} آية ${a}`,
       listen: "استمع",
       listenFromStart: "استمع من بداية السورة",
       pause: "إيقاف مؤقت",
@@ -107,6 +114,13 @@
       todayDone: "Today's reading is done. May Allah bless you",
       khatmDone: "You have completed the Quran",
       newKhatm: "Start a new khatm",
+      searchBtn: "🔍 Search the Quran verses",
+      searchHint: "Type one or more Arabic words from the verse, or a reference like 2:255",
+      searchLoading: "Preparing search...",
+      searchNone: "No matching verses",
+      searchCount: (n) => `${n} verses`,
+      searchMore: "Show more",
+      searchGo: (s, a) => `Go to ${s} verse ${a}`,
       listen: "Listen",
       listenFromStart: "Listen from the start of the surah",
       pause: "Pause",
@@ -338,6 +352,12 @@
       btn.onclick = () => openReader(1, 1);
     }
     card.appendChild(btn);
+    const find = el("button", "btn-secondary qr-continue");
+    find.type = "button";
+    find.textContent = t("searchBtn");
+    find.onclick = openSearch;
+    find.style.marginTop = "10px";
+    card.appendChild(find);
     card.appendChild(el("p", "section-subtitle", t("khatmCount")(Number(q.khatmCount) || 0)));
     if (lastIdx() >= TOTAL) {
       const again = el("button", "btn-secondary");
@@ -599,6 +619,11 @@
     plus.id = "qr-larger";
     sizes.appendChild(minus);
     sizes.appendChild(plus);
+    const find = el("button", "btn-ghost", "🔍");
+    find.type = "button";
+    find.id = "qr-find";
+    find.onclick = openSearch;
+    sizes.insertBefore(find, sizes.firstChild);
     head.appendChild(close);
     head.appendChild(title);
     head.appendChild(sizes);
@@ -641,7 +666,11 @@
     plus.onclick = () => changeFont(0.1);
     body.addEventListener("scroll", onReaderScroll, { passive: true });
     document.addEventListener("keydown", (e) => {
-      if (e.key === "Escape" && reader) closeReader();
+      if (e.key === "Escape") {
+        const panel = qs("qr-search");
+        if (panel && !panel.classList.contains("hidden")) closeSearch();
+        else if (reader) closeReader();
+      }
     });
     return node;
   }
@@ -917,6 +946,205 @@
     const node = body && body.querySelector(`.qv[data-a="${a}"]`);
     if (node) node.scrollIntoView({ block: "center" });
     openSheet(s, a);
+  }
+
+  // ---------------------------------------------------------------
+  // Search the verses
+  // ---------------------------------------------------------------
+  let searchIndex = null; // [{ s, a, n }] with n = text without diacritics
+  let searchLoading = null;
+
+  function normalizeArabic(str) {
+    return String(str)
+      .replace(/[\u0610-\u061A\u064B-\u065F\u0670\u06D6-\u06ED\u0640]/g, "")
+      .replace(/[إأآٱ]/g, "ا")
+      .replace(/ى/g, "ي")
+      .replace(/ة/g, "ه")
+      .replace(/ؤ/g, "و")
+      .replace(/ئ/g, "ي")
+      .replace(/\s+/g, " ")
+      .trim();
+  }
+
+  // Looser form: the Uthmani text spells some words differently from everyday Arabic (الصلوة / الصلاة),
+  // so used as a second try it drops the long vowels.
+  function looseArabic(str) {
+    return normalizeArabic(str).replace(/[اوي]/g, "");
+  }
+
+  function toLatinDigits(str) {
+    return String(str).replace(/[٠-٩]/g, (d) => "٠١٢٣٤٥٦٧٨٩".indexOf(d));
+  }
+
+  function buildIndex() {
+    if (searchIndex) return Promise.resolve(searchIndex);
+    if (searchLoading) return searchLoading;
+    searchLoading = getMeta()
+      .then(async (m) => {
+        const out = [];
+        let next = 1;
+        const worker = async () => {
+          while (next <= 114) {
+            const n = next;
+            next += 1;
+            const rows = await getSurah("quran", n);
+            rows.forEach((text, i) => {
+              const norm = normalizeArabic(text);
+              out.push({ s: n, a: i + 1, n: norm, l: norm.replace(/[اوي]/g, "") });
+            });
+          }
+        };
+        await Promise.all([worker(), worker(), worker(), worker()]);
+        out.sort((x, y) => x.s - y.s || x.a - y.a);
+        searchIndex = out;
+        return out;
+      })
+      .catch((err) => {
+        searchLoading = null;
+        throw err;
+      });
+    return searchLoading;
+  }
+
+  function ensureSearchDom() {
+    const node = ensureReaderDom();
+    let panel = qs("qr-search");
+    if (panel) return panel;
+    panel = el("div", "qr-search hidden");
+    panel.id = "qr-search";
+    const head = el("div", "qr-head");
+    const back = el("button", "btn-ghost qr-x", "✕");
+    back.type = "button";
+    back.setAttribute("aria-label", t("close"));
+    back.onclick = closeSearch;
+    const input = el("input");
+    input.type = "search";
+    input.id = "qr-search-input";
+    input.className = "qr-search-input";
+    input.setAttribute("enterkeyhint", "search");
+    input.setAttribute("aria-label", t("searchBtn"));
+    head.appendChild(back);
+    head.appendChild(input);
+    const hint = el("p", "section-subtitle qr-search-hint");
+    hint.id = "qr-search-hint";
+    const results = el("div", "qr-results");
+    results.id = "qr-results";
+    panel.appendChild(head);
+    panel.appendChild(hint);
+    panel.appendChild(results);
+    node.appendChild(panel);
+    let timer = null;
+    input.addEventListener("input", () => {
+      clearTimeout(timer);
+      timer = setTimeout(runSearch, 200);
+    });
+    return panel;
+  }
+
+  async function runSearch() {
+    const input = qs("qr-search-input");
+    const hint = qs("qr-search-hint");
+    const box = qs("qr-results");
+    if (!input || !box) return;
+    const raw = toLatinDigits(input.value).trim();
+    box.innerHTML = "";
+    hint.textContent = t("searchHint");
+    if (!raw) return;
+
+    // A reference such as 2:255
+    const ref = /^(\d{1,3})\s*[:\/\-.]\s*(\d{1,3})$/.exec(raw);
+    if (ref) {
+      const sn = Number(ref[1]);
+      const an = Number(ref[2]);
+      if (sn >= 1 && sn <= 114 && an >= 1 && an <= META.surahs[sn - 1].v) {
+        const go = el("button", "btn-primary qr-result-go", t("searchGo")(surahName(sn), an));
+        go.type = "button";
+        go.onclick = () => openFromSearch(sn, an);
+        box.appendChild(go);
+      } else {
+        box.appendChild(el("p", "section-subtitle", t("searchNone")));
+      }
+      return;
+    }
+
+    const words = normalizeArabic(raw).split(" ").filter(Boolean);
+    if (!words.length) return;
+    hint.textContent = t("searchLoading");
+    let index;
+    try {
+      index = await buildIndex();
+    } catch (_) {
+      hint.textContent = t("loadFail");
+      return;
+    }
+    if (input.value.trim() === "" || toLatinDigits(input.value).trim() !== raw) return; // the text changed while loading
+    hint.textContent = "";
+    let hits = index.filter((v) => words.every((w) => v.n.includes(w)));
+    if (!hits.length) {
+      const loose = looseArabic(raw).split(" ").filter(Boolean);
+      if (loose.length) hits = index.filter((v) => loose.every((w) => v.l.includes(w)));
+    }
+    box.appendChild(el("p", "section-subtitle", hits.length ? t("searchCount")(hits.length) : t("searchNone")));
+    let shown = 0;
+    const more = el("button", "btn-secondary qr-more", t("searchMore"));
+    more.type = "button";
+    const draw = async () => {
+      const slice = hits.slice(shown, shown + 30);
+      const needed = [...new Set(slice.map((h) => h.s))];
+      await Promise.all(needed.map((n) => getSurah("quran", n)));
+      slice.forEach((h) => {
+        const text = cache.quran[h.s][h.a - 1];
+        const row = el("button", "qr-result");
+        row.type = "button";
+        row.appendChild(el("strong", null, `${surahName(h.s)} • ${t("verse")} ${h.a}`));
+        const snippet = el("span", "qr-result-text", text.length > 220 ? `${text.slice(0, 220)}…` : text);
+        snippet.setAttribute("dir", "rtl");
+        snippet.setAttribute("lang", "ar");
+        row.appendChild(snippet);
+        row.onclick = () => openFromSearch(h.s, h.a);
+        box.insertBefore(row, more);
+      });
+      shown += slice.length;
+      more.classList.toggle("hidden", shown >= hits.length);
+    };
+    box.appendChild(more);
+    more.onclick = draw;
+    if (hits.length) await draw();
+    else more.classList.add("hidden");
+  }
+
+  async function openFromSearch(s, a) {
+    const panel = qs("qr-search");
+    if (panel) panel.classList.add("hidden");
+    await openReader(s, a);
+    highlight(a);
+  }
+
+  function closeSearch() {
+    const panel = qs("qr-search");
+    if (panel) panel.classList.add("hidden");
+    if (!reader) {
+      const node = qs("quran-reader");
+      if (node) node.classList.add("hidden");
+      document.body.classList.remove("qr-open");
+    }
+  }
+
+  function openSearch() {
+    getMeta()
+      .then(() => {
+        const panel = ensureSearchDom();
+        const node = qs("quran-reader");
+        node.classList.remove("hidden");
+        document.body.classList.add("qr-open");
+        panel.classList.remove("hidden");
+        qs("qr-search-hint").textContent = t("searchHint");
+        const input = qs("qr-search-input");
+        input.placeholder = t("searchBtn").replace("🔍 ", "");
+        input.focus();
+        buildIndex().catch(() => {}); // warm the index while the person types
+      })
+      .catch(() => {});
   }
 
   // ---------------------------------------------------------------
