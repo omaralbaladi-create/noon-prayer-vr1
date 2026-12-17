@@ -900,12 +900,17 @@
     body.appendChild(nav);
 
     markPlaying();
-    if (a && a > 1) {
-      const target = body.querySelector(`.qv[data-a="${a}"]`);
-      if (target) target.scrollIntoView({ block: "start" });
-    } else {
-      body.scrollTop = 0;
-    }
+    const place = () => {
+      if (!reader || reader.s !== s) return;
+      if (a && a > 1) {
+        const target = body.querySelector(`.qv[data-a="${a}"]`);
+        if (target) target.scrollIntoView({ block: "start", behavior: "instant" });
+      } else {
+        body.scrollTop = 0;
+      }
+    };
+    place();
+    requestAnimationFrame(() => requestAnimationFrame(place)); // once more after the phone has laid the page out
   }
 
   function closeReader() {
@@ -1274,7 +1279,7 @@
 
   function sizeLabel(s) {
     const mb = estimateMB(s);
-    return `≈ ${mb < 1 ? "<1" : Math.round(mb)} MB`;
+    return `\u2066≈ ${mb < 1 ? "<1" : Math.round(mb)} MB\u2069`; // isolated so Arabic text does not flip it to "(MB 28)"
   }
 
   async function sourceFor(s, a) {
@@ -1649,6 +1654,9 @@
       .then(() => {
         render();
         window.Native?.scheduleSync?.();
+        // Load the surah the reader will open at, so tapping the Quran tab shows it at once.
+        const last = state().last;
+        getSurah("quran", last ? last.s : 1).catch(() => null);
       });
   }
 

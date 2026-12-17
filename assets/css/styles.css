@@ -1158,3 +1158,4 @@ body[data-theme="midnight"] #main-nav-tabs .tab-btn.tab-featured:not(.active) {
 .qr-result { display: grid; gap: 6px; text-align: start; padding: 12px; border: 1px solid var(--border); border-radius: 14px; background: var(--card); color: var(--text); }
 .qr-result-text { font-family: "Amiri", "Scheherazade New", "Geeza Pro", serif; font-size: 1.25rem; line-height: 2; }
 .qr-result-go, .qr-more { width: 100%; }
+.qr-body { scroll-behavior: auto; overscroll-behavior: contain; }
