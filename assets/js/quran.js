@@ -895,7 +895,7 @@
 
     const listen = el("button", "btn-primary qr-listen", `🔊 ${t("listen")}`);
     listen.type = "button";
-    listen.onclick = () => playVerse(s, a);
+    listen.onclick = () => playVerse(s, a, true);
     sheet.appendChild(listen);
 
     getSurah("quran", s)
@@ -922,7 +922,7 @@
   // ---------------------------------------------------------------
   // Audio: streaming, auto-advance, optional offline copy (iPhone app)
   // ---------------------------------------------------------------
-  const player = { el: null, s: 0, a: 0, playing: false, local: false };
+  const player = { el: null, s: 0, a: 0, playing: false, local: false, single: false };
   let downloadJob = null; // { s, cancel }
 
   function pad3(n) {
@@ -1016,11 +1016,13 @@
     toggle.setAttribute("aria-label", player.playing ? t("pause") : t("resume"));
   }
 
-  async function playVerse(s, a) {
+  // single = true plays just this verse (from the verse panel); false carries on to the following verses.
+  async function playVerse(s, a, single) {
     await getMeta();
     const el = audioEl();
     player.s = s;
     player.a = a;
+    player.single = !!single;
     player.playing = true;
     const src = await sourceFor(s, a);
     if (player.s !== s || player.a !== a) return; // another verse was chosen meanwhile
@@ -1037,6 +1039,11 @@
 
   function onAudioEnded() {
     if (!player.playing) return;
+    if (player.single) {
+      player.playing = false; // one verse only: stop here, the bar stays so it can be replayed
+      markPlaying();
+      return;
+    }
     const total = META.surahs[player.s - 1].v;
     if (player.a < total) playVerse(player.s, player.a + 1);
     else stopAudio();
@@ -1076,7 +1083,7 @@
     if (!player.s) return;
     const total = META.surahs[player.s - 1].v;
     const next = player.a + delta;
-    if (next >= 1 && next <= total) playVerse(player.s, next);
+    if (next >= 1 && next <= total) playVerse(player.s, next, player.single);
   }
 
   function stopAudio() {
