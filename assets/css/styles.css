@@ -1159,3 +1159,5 @@ body[data-theme="midnight"] #main-nav-tabs .tab-btn.tab-featured:not(.active) {
 .qr-result-text { font-family: "Amiri", "Scheherazade New", "Geeza Pro", serif; font-size: 1.25rem; line-height: 2; }
 .qr-result-go, .qr-more { width: 100%; }
 .qr-body { scroll-behavior: auto; overscroll-behavior: contain; }
+body.qr-open, html:has(body.qr-open) { overflow: hidden; scroll-behavior: auto; overscroll-behavior: none; }
+.qr-reader { overscroll-behavior: none; }

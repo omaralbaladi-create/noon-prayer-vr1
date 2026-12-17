@@ -842,8 +842,13 @@
     qs("qr-title").textContent = `${surahName(s)} • ${t("juz")} ${juzOf(s, a || 1)}`;
     closeSheet();
 
-    const body = qs("qr-body");
-    body.innerHTML = "";
+    // A fresh scroller every time: the phone remembers the old scroll offset of a reused one and
+    // slides the text from it. It stays invisible until the position is set.
+    const oldBody = qs("qr-body");
+    const body = oldBody.cloneNode(false);
+    body.addEventListener("scroll", onReaderScroll, { passive: true });
+    oldBody.replaceWith(body);
+    body.style.visibility = "hidden";
     body.appendChild(el("p", "section-subtitle", "..."));
 
     let verses;
@@ -852,6 +857,7 @@
     } catch (_) {
       body.innerHTML = "";
       body.appendChild(el("p", "section-subtitle", t("loadFail")));
+      body.style.visibility = "";
       return;
     }
     if (!reader || reader.s !== s) return; // user moved on while it loaded
@@ -910,7 +916,12 @@
       }
     };
     place();
-    requestAnimationFrame(() => requestAnimationFrame(place)); // once more after the phone has laid the page out
+    requestAnimationFrame(() =>
+      requestAnimationFrame(() => {
+        place(); // once more after the phone has laid the page out
+        body.style.visibility = "";
+      })
+    );
   }
 
   function closeReader() {
