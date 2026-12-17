@@ -802,7 +802,36 @@
     save();
   }
 
+  // The top bar slides away while reading downward and comes back as soon as you scroll up (or reach the top).
+  let lastScrollTop = 0;
+  let headQuietUntil = 0;
+
+  function toggleHead(show) {
+    const head = document.querySelector("#quran-reader .qr-head");
+    if (head) head.classList.toggle("qr-head-hide", !show);
+  }
+
+  function trackHead(body) {
+    const st = body.scrollTop;
+    const delta = st - lastScrollTop;
+    if (Date.now() < headQuietUntil) {
+      lastScrollTop = st; // a jump we made ourselves (opening at a verse), not the person scrolling
+      return;
+    }
+    if (st <= 24) {
+      toggleHead(true);
+      lastScrollTop = st;
+    } else if (delta > 10) {
+      toggleHead(false);
+      lastScrollTop = st;
+    } else if (delta < -10) {
+      toggleHead(true);
+      lastScrollTop = st;
+    }
+  }
+
   function onReaderScroll() {
+    trackHead(qs("qr-body"));
     clearTimeout(scrollTimer);
     scrollTimer = setTimeout(() => {
       if (!reader) return;
@@ -838,6 +867,10 @@
     if (player.s && player.s !== s) stopAudio();
     reader = { s, sheetAt: 0 };
     node.classList.remove("hidden");
+    toggleHead(true);
+    lastScrollTop = 0;
+    headQuietUntil = Date.now() + 700;
+    node.style.setProperty("--qr-hh", `${node.querySelector(".qr-head").offsetHeight}px`);
     document.body.classList.add("qr-open");
     qs("qr-title").textContent = `${surahName(s)} • ${t("juz")} ${juzOf(s, a || 1)}`;
     closeSheet();

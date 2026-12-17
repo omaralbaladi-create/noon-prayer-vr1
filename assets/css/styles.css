@@ -1175,3 +1175,17 @@ body.qr-open, html:has(body.qr-open) { overflow: hidden; scroll-behavior: auto; 
 }
 .qr-body { touch-action: pan-y; }
 .qr-body select, .qr-body button { -webkit-user-select: none; user-select: none; }
+/* Reader top bar floats over the text and slides away when reading downward */
+.qr-reader { overflow: hidden; }
+.qr-head {
+  position: absolute;
+  top: env(safe-area-inset-top);
+  left: 0;
+  right: 0;
+  z-index: 2;
+  transition: transform 0.28s ease;
+  will-change: transform;
+}
+.qr-head.qr-head-hide { transform: translateY(calc(-100% - env(safe-area-inset-top) - 2px)); }
+.qr-body { padding-top: calc(var(--qr-hh, 58px) + 12px); }
+.qr-body .qv, .qr-body .qr-bismillah, .qr-body .qr-audio { scroll-margin-top: calc(var(--qr-hh, 58px) + 8px); }
