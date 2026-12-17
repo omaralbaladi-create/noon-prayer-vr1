@@ -670,13 +670,38 @@
       persistAndRender();
     });
 
-    // Shrink the sticky header once the page is scrolled, so it does not cover a third of a phone screen.
-    // Two thresholds so it does not flicker when the page sits right at the edge.
+    // The big header scrolls away with the page. A slim bar (title + the three buttons) slides in from the top
+    // when you scroll back up, and slides out again when you scroll down. Nothing changes size, so nothing jumps.
+    const mini = document.getElementById("mini-bar");
+    if (mini) {
+      mini.querySelectorAll("[data-proxy]").forEach((b) => {
+        b.addEventListener("click", () => document.getElementById(b.dataset.proxy)?.click());
+      });
+    }
+    let lastY = window.scrollY || 0;
+    const setMini = (show) => {
+      if (!mini || mini.classList.contains("show") === show) return;
+      if (show) {
+        const title = document.getElementById("app-title");
+        const label = document.getElementById("mini-title");
+        if (title && label) label.textContent = title.textContent;
+      }
+      mini.classList.toggle("show", show);
+      mini.setAttribute("aria-hidden", show ? "false" : "true");
+    };
     const onScroll = () => {
-      const y = window.scrollY || 0;
-      const compact = document.body.classList.contains("header-compact");
-      if (!compact && y > 80) document.body.classList.add("header-compact");
-      else if (compact && y < 20) document.body.classList.remove("header-compact");
+      const y = Math.max(0, window.scrollY || 0); // iOS reports negative values while bouncing at the top
+      const delta = y - lastY;
+      if (y < 160) {
+        setMini(false); // the big header is still on screen
+        lastY = y;
+      } else if (delta < -12) {
+        setMini(true);
+        lastY = y;
+      } else if (delta > 12) {
+        setMini(false);
+        lastY = y;
+      }
     };
     window.addEventListener("scroll", onScroll, { passive: true });
     onScroll();

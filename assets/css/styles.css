@@ -109,9 +109,7 @@ button {
 }
 
 .header-shell {
-  position: sticky;
-  top: 0;
-  z-index: 20;
+  position: relative;
   /* Solid, not see-through: a blurred see-through header showed the page text behind it as grey smudges on iPhone. */
   background: var(--card);
   border: 1px solid var(--border);
@@ -119,13 +117,6 @@ button {
   padding: 12px;
   box-shadow: 0 4px 12px rgba(0, 0, 0, 0.06);
 }
-
-/* Once the page is scrolled, the sticky header shrinks to the title and the three buttons. */
-body.header-compact .header-shell { padding: 8px 12px; }
-body.header-compact .header-badges,
-body.header-compact .app-title p { display: none; }
-body.header-compact .app-title h1 { margin-bottom: 0; }
-body.header-compact .round-icon-btn { width: 38px; height: 38px; box-shadow: none; }
 
 header {
   display: flex;
@@ -1189,3 +1180,33 @@ body.qr-open, html:has(body.qr-open) { overflow: hidden; scroll-behavior: auto; 
 .qr-head.qr-head-hide { transform: translateY(calc(-100% - env(safe-area-inset-top) - 2px)); }
 .qr-body { padding-top: calc(var(--qr-hh, 58px) + 12px); }
 .qr-body .qv, .qr-body .qr-bismillah, .qr-body .qr-audio { scroll-margin-top: calc(var(--qr-hh, 58px) + 8px); }
+
+/* Slim bar that slides in when scrolling up */
+.mini-bar {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: calc(env(safe-area-inset-top) + 6px) 14px 6px;
+  background: var(--card);
+  border-bottom: 1px solid var(--border);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.08);
+  transform: translateY(-120%);
+  transition: transform 0.28s ease;
+  will-change: transform;
+  pointer-events: none;
+}
+.mini-bar.show { transform: none; pointer-events: auto; }
+.mini-title { font-family: "Amiri", serif; font-weight: 700; font-size: 1.3rem; }
+.mini-controls { display: flex; gap: 8px; }
+.mini-controls .round-icon-btn { width: 38px; height: 38px; box-shadow: none; }
+body.qr-open .mini-bar { display: none; }
+
+/* Long-pressing page text must not start iOS text selection (it made the page glitch); typing fields stay selectable. */
+body { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+input, textarea, select, [contenteditable="true"] { -webkit-user-select: text; user-select: text; }
