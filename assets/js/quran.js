@@ -853,7 +853,12 @@
 
     let verses;
     try {
+      // The font is bundled, so this is quick; waiting stops the text from re-flowing after it shows.
+      const fontReady = document.fonts && document.fonts.load
+        ? Promise.race([document.fonts.load('400 1.6rem "Amiri"', "بِسْمِ"), new Promise((r) => setTimeout(r, 1200))]).catch(() => null)
+        : Promise.resolve();
       verses = await getSurah("quran", s);
+      await fontReady;
     } catch (_) {
       body.innerHTML = "";
       body.appendChild(el("p", "section-subtitle", t("loadFail")));
