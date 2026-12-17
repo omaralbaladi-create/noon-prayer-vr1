@@ -1132,8 +1132,8 @@ body[data-theme="midnight"] #main-nav-tabs .tab-btn.tab-featured:not(.active) {
 .qr-body { padding-bottom: calc(40px + env(safe-area-inset-bottom) + var(--ad-h, 0px) + var(--qr-ph, 0px)); }
 
 /* Quran search */
-.qr-search { position: absolute; inset: 0; z-index: 3; background: var(--bg); display: flex; flex-direction: column; padding-top: env(safe-area-inset-top); }
-.qr-search.hidden { display: none; }
+.qr-findpanel { position: absolute; inset: 0; z-index: 3; background: var(--bg); display: flex; flex-direction: column; padding-top: env(safe-area-inset-top); }
+.qr-findpanel.hidden { display: none; }
 .qr-search-input { flex: 1; min-width: 0; font-size: 1.05rem; }
 .qr-search-hint { padding: 8px 16px 0; margin: 0; }
 .qr-results { flex: 1; overflow-y: auto; -webkit-overflow-scrolling: touch; padding: 8px 12px calc(40px + env(safe-area-inset-bottom) + var(--ad-h, 0px)); display: grid; gap: 8px; align-content: start; }

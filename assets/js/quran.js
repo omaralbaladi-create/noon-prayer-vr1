@@ -1010,7 +1010,7 @@
     const node = ensureReaderDom();
     let panel = qs("qr-search");
     if (panel) return panel;
-    panel = el("div", "qr-search hidden");
+    panel = el("div", "qr-findpanel hidden");
     panel.id = "qr-search";
     const head = el("div", "qr-head");
     const back = el("button", "btn-ghost qr-x", "✕");
