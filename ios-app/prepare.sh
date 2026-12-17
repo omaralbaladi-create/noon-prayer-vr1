@@ -44,6 +44,10 @@ add() { /usr/libexec/PlistBuddy -c "Add :$1 $2 $3" "$PLIST" 2>/dev/null || /usr/
 add NSLocationWhenInUseUsageDescription string "NoorPrayer uses your location to calculate accurate prayer times and the Qibla direction."
 add NSMotionUsageDescription string "NoorPrayer uses the compass to show the Qibla direction."
 add ITSAppUsesNonExemptEncryption bool false
+# Quran recitation keeps playing when the screen is locked.
+/usr/libexec/PlistBuddy -c "Delete :UIBackgroundModes" "$PLIST" 2>/dev/null || true
+/usr/libexec/PlistBuddy -c "Add :UIBackgroundModes array" "$PLIST"
+/usr/libexec/PlistBuddy -c "Add :UIBackgroundModes:0 string audio" "$PLIST"
 
 # Ads (Google AdMob): app ID, Apple's tracking prompt text, and Google's SKAdNetwork ID.
 ADMOB_APP_ID="ca-app-pub-6027295757206386~5581495045"

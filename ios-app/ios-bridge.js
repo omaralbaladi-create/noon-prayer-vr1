@@ -19,6 +19,8 @@
     return typeof cap.registerPlugin === "function" ? cap.registerPlugin(name) : null;
   }
   const LN = nativePlugin("LocalNotifications");
+  // File storage for offline Quran recitation (used by assets/js/quran.js).
+  window.NoorFS = nativePlugin("Filesystem");
   const MSG_OFF = "الإشعارات مغلقة لتطبيق NoorPrayer. فعّلها من الإعدادات ← الإشعارات ← NoorPrayer.\n\nNotifications are off for NoorPrayer. Turn them on in Settings > Notifications > NoorPrayer.";
 
   const MSG_TEST = "سيصل إشعار الاختبار بعد 6 ثوانٍ من ضغط «موافق». اقفل الهاتف (الزر الجانبي) أو ارجع إلى الشاشة الرئيسية الآن، وتأكد أن وضع الصامت مغلق.\n\nThe test notification arrives 6 seconds after you tap OK. Lock the phone (side button) or go to the Home Screen now, and make sure Silent mode is off. iOS does not show notifications while the app is open on screen.";

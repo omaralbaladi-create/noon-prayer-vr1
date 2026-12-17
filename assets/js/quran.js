@@ -12,6 +12,15 @@
   const FIRED_KEY = "noor-quran-fired";
   const GOALS = [0, 30, 60, 90, 180, 365];
 
+  // Recitation: one small mp3 per verse. Streamed by default; the iPhone app can also keep a surah on the device.
+  const AUDIO_BASE = "https://everyayah.com/data/";
+  const FULL_QURAN_MB = 350; // estimate for the whole Quran at 64 kbps; a surah is sized by its share of the text
+  const RECITERS = [
+    { id: "alafasy", ar: "مشاري العفاسي", en: "Mishary Alafasy", folder: "Alafasy_64kbps" },
+    { id: "husary", ar: "محمود خليل الحصري", en: "Mahmoud Khalil Al-Husary", folder: "Husary_64kbps" },
+    { id: "basit", ar: "عبد الباسط عبد الصمد (مرتل)", en: "Abdul Basit (Murattal)", folder: "Abdul_Basit_Murattal_64kbps" }
+  ];
+
   const STR = {
     ar: {
       title: "قراءة القرآن",
@@ -29,6 +38,23 @@
       todayDone: "أتممت ورد اليوم، بارك الله فيك",
       khatmDone: "ما شاء الله، أتممت الختمة",
       newKhatm: "بدء ختمة جديدة",
+      listen: "استمع",
+      listenFromStart: "استمع من بداية السورة",
+      pause: "إيقاف مؤقت",
+      resume: "متابعة",
+      stopAudio: "إيقاف",
+      audioTitle: "الاستماع",
+      reciter: "القارئ",
+      nowPlaying: (name, a) => `${name} • آية ${a}`,
+      audioFail: "تعذر تشغيل الصوت. تحقق من الاتصال بالإنترنت.",
+      dlStart: (size) => `تحميل السورة للاستماع بدون إنترنت (${size})`,
+      dlProgress: (n, total) => `جارٍ التحميل: ${n} / ${total}`,
+      dlCancel: "إلغاء التحميل",
+      dlDone: "السورة محمّلة وتعمل بدون إنترنت",
+      dlDelete: "حذف التحميل",
+      dlFail: "تعذر التحميل. تحقق من الاتصال وأعد المحاولة.",
+      dlNote: "التحميل متاح في تطبيق الآيفون. قد يحذف النظام الملفات إذا امتلأ التخزين، وعندها يعمل الصوت عبر الإنترنت.",
+      audioCredit: "التلاوات من everyayah.com",
       finishSurah: "أتممت قراءة هذه السورة",
       finishedSurah: "تم تسجيل إتمام السورة",
       khatmCount: (n) => `عدد الختمات المكتملة: ${n}`,
@@ -81,6 +107,23 @@
       todayDone: "Today's reading is done. May Allah bless you",
       khatmDone: "You have completed the Quran",
       newKhatm: "Start a new khatm",
+      listen: "Listen",
+      listenFromStart: "Listen from the start of the surah",
+      pause: "Pause",
+      resume: "Resume",
+      stopAudio: "Stop",
+      audioTitle: "Listen",
+      reciter: "Reciter",
+      nowPlaying: (name, a) => `${name} • verse ${a}`,
+      audioFail: "Could not play the audio. Check your internet connection.",
+      dlStart: (size) => `Download this surah for offline listening (${size})`,
+      dlProgress: (n, total) => `Downloading: ${n} / ${total}`,
+      dlCancel: "Cancel download",
+      dlDone: "This surah is downloaded and works offline",
+      dlDelete: "Delete download",
+      dlFail: "Download failed. Check your connection and try again.",
+      dlNote: "Downloads are available in the iPhone app. iOS may remove the files if storage runs low; the audio then streams online.",
+      audioCredit: "Recitations: everyayah.com",
       finishSurah: "I finished this surah",
       finishedSurah: "Surah marked as finished",
       khatmCount: (n) => `Khatms completed: ${n}`,
@@ -160,6 +203,9 @@
     if (!Number.isFinite(Number(q.goalDays))) q.goalDays = 0;
     if (!Number.isFinite(Number(q.khatmCount)) || q.khatmCount < 0) q.khatmCount = 0;
     if (typeof q.khatmCounted !== "boolean") q.khatmCounted = false;
+    if (!q.audio || typeof q.audio !== "object") q.audio = {};
+    if (!RECITERS.some((r) => r.id === q.audio.reciter)) q.audio.reciter = RECITERS[0].id;
+    if (!q.audio.downloaded || typeof q.audio.downloaded !== "object") q.audio.downloaded = {};
     if (!Number.isFinite(Number(q.fontScale)) || q.fontScale < 0.8 || q.fontScale > 2) q.fontScale = 1;
     return q;
   }
@@ -563,9 +609,31 @@
     const sheet = el("div", "qr-sheet hidden");
     sheet.id = "qr-sheet";
 
+    const bar = el("div", "qr-player hidden");
+    bar.id = "qr-player";
+    const pPrev = el("button", "btn-ghost", "⏮");
+    const pToggle = el("button", "btn-primary", "▶");
+    const pNext = el("button", "btn-ghost", "⏭");
+    const pStop = el("button", "btn-ghost", "✕");
+    [pPrev, pToggle, pNext, pStop].forEach((b) => (b.type = "button"));
+    pToggle.id = "qr-player-toggle";
+    const pLabel = el("div", "qr-player-label");
+    pLabel.id = "qr-player-label";
+    pPrev.onclick = () => stepVerse(-1);
+    pNext.onclick = () => stepVerse(1);
+    pToggle.onclick = pauseResume;
+    pStop.onclick = stopAudio;
+    pStop.setAttribute("aria-label", t("stopAudio"));
+    bar.appendChild(pToggle);
+    bar.appendChild(pPrev);
+    bar.appendChild(pNext);
+    bar.appendChild(pLabel);
+    bar.appendChild(pStop);
+
     node.appendChild(head);
     node.appendChild(body);
     node.appendChild(sheet);
+    node.appendChild(bar);
     document.body.appendChild(node);
 
     close.onclick = closeReader;
@@ -651,6 +719,7 @@
     }
     const node = ensureReaderDom();
     applyFont();
+    if (player.s && player.s !== s) stopAudio();
     reader = { s, sheetAt: 0 };
     node.classList.remove("hidden");
     document.body.classList.add("qr-open");
@@ -672,6 +741,7 @@
     if (!reader || reader.s !== s) return; // user moved on while it loaded
 
     body.innerHTML = "";
+    renderAudioCard(body, s);
     if (s !== 1 && s !== 9) {
       body.appendChild(el("p", "qr-bismillah", "بِسْمِ ٱللَّهِ ٱلرَّحْمَٰنِ ٱلرَّحِيمِ"));
     }
@@ -713,6 +783,7 @@
     nav.appendChild(next);
     body.appendChild(nav);
 
+    markPlaying();
     if (a && a > 1) {
       const target = body.querySelector(`.qv[data-a="${a}"]`);
       if (target) target.scrollIntoView({ block: "start" });
@@ -726,6 +797,7 @@
     if (node) node.classList.add("hidden");
     document.body.classList.remove("qr-open");
     clearTimeout(scrollTimer);
+    stopAudio();
     reader = null;
     window.StorageAPI?.saveState?.();
     render();
@@ -821,6 +893,11 @@
     actions.appendChild(next);
     sheet.appendChild(actions);
 
+    const listen = el("button", "btn-primary qr-listen", `🔊 ${t("listen")}`);
+    listen.type = "button";
+    listen.onclick = () => playVerse(s, a);
+    sheet.appendChild(listen);
+
     getSurah("quran", s)
       .then((rows) => {
         if (reader && reader.sheetAt === a) verseBox.textContent = rows[a - 1] || "";
@@ -840,6 +917,316 @@
     const node = body && body.querySelector(`.qv[data-a="${a}"]`);
     if (node) node.scrollIntoView({ block: "center" });
     openSheet(s, a);
+  }
+
+  // ---------------------------------------------------------------
+  // Audio: streaming, auto-advance, optional offline copy (iPhone app)
+  // ---------------------------------------------------------------
+  const player = { el: null, s: 0, a: 0, playing: false, local: false };
+  let downloadJob = null; // { s, cancel }
+
+  function pad3(n) {
+    return String(n).padStart(3, "0");
+  }
+
+  function reciter() {
+    const id = state().audio.reciter;
+    return RECITERS.find((r) => r.id === id) || RECITERS[0];
+  }
+
+  function fsPlugin() {
+    return window.NoorFS && typeof window.NoorFS.downloadFile === "function" ? window.NoorFS : null;
+  }
+
+  function streamUrl(rec, s, a) {
+    return `${AUDIO_BASE}${rec.folder}/${pad3(s)}${pad3(a)}.mp3`;
+  }
+
+  function localPath(rec, s, a) {
+    return `quran-audio/${rec.id}/${pad3(s)}/${pad3(s)}${pad3(a)}.mp3`;
+  }
+
+  function isDownloaded(recId, s) {
+    const d = state().audio.downloaded[recId];
+    return !!(d && d[s]);
+  }
+
+  function estimateMB(s) {
+    const total = META.surahs.reduce((sum, x) => sum + x.ch, 0);
+    return (FULL_QURAN_MB * META.surahs[s - 1].ch) / total;
+  }
+
+  function sizeLabel(s) {
+    const mb = estimateMB(s);
+    return `≈ ${mb < 1 ? "<1" : Math.round(mb)} MB`;
+  }
+
+  async function sourceFor(s, a) {
+    const rec = reciter();
+    const fs = fsPlugin();
+    if (fs && isDownloaded(rec.id, s)) {
+      try {
+        const res = await fs.getUri({ path: localPath(rec, s, a), directory: "CACHE" });
+        if (res && res.uri && window.Capacitor?.convertFileSrc) {
+          return { url: window.Capacitor.convertFileSrc(res.uri), local: true };
+        }
+      } catch (_) {}
+    }
+    return { url: streamUrl(rec, s, a), local: false };
+  }
+
+  function audioEl() {
+    if (!player.el) {
+      player.el = new Audio();
+      player.el.preload = "auto";
+      player.el.addEventListener("ended", onAudioEnded);
+      player.el.addEventListener("error", onAudioError);
+    }
+    return player.el;
+  }
+
+  function markPlaying() {
+    const body = qs("qr-body");
+    if (body) {
+      body.querySelectorAll(".qv.playing").forEach((n) => n.classList.remove("playing"));
+      if (player.playing && reader && reader.s === player.s) {
+        const node = body.querySelector(`.qv[data-a="${player.a}"]`);
+        if (node) {
+          node.classList.add("playing");
+          const r = node.getBoundingClientRect();
+          const b = body.getBoundingClientRect();
+          if (r.top < b.top + 40 || r.bottom > b.bottom - 160) node.scrollIntoView({ block: "center", behavior: "smooth" });
+        }
+      }
+    }
+    updatePlayerBar();
+  }
+
+  function updatePlayerBar() {
+    const bar = qs("qr-player");
+    const node = qs("quran-reader");
+    if (!bar || !node) return;
+    const active = player.s > 0;
+    bar.classList.toggle("hidden", !active);
+    node.style.setProperty("--qr-ph", active ? "70px" : "0px");
+    if (!active) return;
+    qs("qr-player-label").textContent = t("nowPlaying")(surahName(player.s), player.a);
+    const toggle = qs("qr-player-toggle");
+    toggle.textContent = player.playing ? "⏸" : "▶";
+    toggle.setAttribute("aria-label", player.playing ? t("pause") : t("resume"));
+  }
+
+  async function playVerse(s, a) {
+    await getMeta();
+    const el = audioEl();
+    player.s = s;
+    player.a = a;
+    player.playing = true;
+    const src = await sourceFor(s, a);
+    if (player.s !== s || player.a !== a) return; // another verse was chosen meanwhile
+    player.local = src.local;
+    el.src = src.url;
+    markPlaying();
+    setLast(s, a);
+    try {
+      await el.play();
+    } catch (_) {
+      onAudioError();
+    }
+  }
+
+  function onAudioEnded() {
+    if (!player.playing) return;
+    const total = META.surahs[player.s - 1].v;
+    if (player.a < total) playVerse(player.s, player.a + 1);
+    else stopAudio();
+  }
+
+  async function onAudioError() {
+    if (!player.playing || !player.s) return;
+    if (player.local) {
+      // The offline file was removed by iOS: use the internet copy instead.
+      player.local = false;
+      const el = audioEl();
+      el.src = streamUrl(reciter(), player.s, player.a);
+      try {
+        await el.play();
+        return;
+      } catch (_) {}
+    }
+    player.playing = false;
+    markPlaying();
+    const label = qs("qr-player-label");
+    if (label) label.textContent = t("audioFail");
+  }
+
+  function pauseResume() {
+    const el = audioEl();
+    if (player.playing) {
+      player.playing = false;
+      el.pause();
+    } else if (player.s) {
+      player.playing = true;
+      el.play().catch(() => onAudioError());
+    }
+    markPlaying();
+  }
+
+  function stepVerse(delta) {
+    if (!player.s) return;
+    const total = META.surahs[player.s - 1].v;
+    const next = player.a + delta;
+    if (next >= 1 && next <= total) playVerse(player.s, next);
+  }
+
+  function stopAudio() {
+    if (player.el) {
+      player.el.pause();
+      player.el.removeAttribute("src");
+      player.el.load();
+    }
+    player.playing = false;
+    player.s = 0;
+    player.a = 0;
+    markPlaying();
+  }
+
+  // ----- offline copy (iPhone app only) -----
+  async function downloadSurah(s, onTick) {
+    const fs = fsPlugin();
+    if (!fs) throw new Error("no filesystem");
+    const rec = reciter();
+    const total = META.surahs[s - 1].v;
+    const job = { s, cancel: false };
+    downloadJob = job;
+    let done = 0;
+    let next = 1;
+    let failed = false;
+    const worker = async () => {
+      while (!job.cancel && !failed) {
+        const a = next;
+        next += 1;
+        if (a > total) return;
+        try {
+          await fs.downloadFile({ url: streamUrl(rec, s, a), path: localPath(rec, s, a), directory: "CACHE", recursive: true });
+          done += 1;
+          onTick(done, total);
+        } catch (_) {
+          failed = true;
+        }
+      }
+    };
+    await Promise.all([worker(), worker(), worker()]);
+    downloadJob = null;
+    if (job.cancel) return "cancelled";
+    if (failed || done < total) throw new Error("download failed");
+    const q = state();
+    if (!q.audio.downloaded[rec.id]) q.audio.downloaded[rec.id] = {};
+    q.audio.downloaded[rec.id][s] = true;
+    window.StorageAPI?.saveState?.();
+    return "done";
+  }
+
+  async function deleteDownload(s) {
+    const fs = fsPlugin();
+    const rec = reciter();
+    try {
+      if (fs) await fs.rmdir({ path: `quran-audio/${rec.id}/${pad3(s)}`, directory: "CACHE", recursive: true });
+    } catch (_) {}
+    const d = state().audio.downloaded[rec.id];
+    if (d) delete d[s];
+    window.StorageAPI?.saveState?.();
+  }
+
+  // The "Listen" card at the top of the reader
+  function renderAudioCard(body, s) {
+    const card = el("div", "qr-audio");
+    card.appendChild(el("strong", null, t("audioTitle")));
+
+    const row = el("div", "qr-audio-row");
+    const sel = el("select");
+    sel.setAttribute("aria-label", t("reciter"));
+    RECITERS.forEach((r) => {
+      const o = el("option", null, lang() === "ar" ? r.ar : r.en);
+      o.value = r.id;
+      sel.appendChild(o);
+    });
+    sel.value = reciter().id;
+    sel.onchange = () => {
+      state().audio.reciter = sel.value;
+      window.StorageAPI?.saveState?.();
+      if (player.s) stopAudio();
+      refresh();
+    };
+    row.appendChild(sel);
+    const play = el("button", "btn-primary", `▶ ${t("listenFromStart")}`);
+    play.type = "button";
+    play.onclick = () => playVerse(s, 1);
+    row.appendChild(play);
+    card.appendChild(row);
+
+    const dl = el("div", "qr-dl");
+    card.appendChild(dl);
+    const note = el("p", "section-subtitle qr-audio-note", fsPlugin() ? "" : t("dlNote"));
+    card.appendChild(note);
+    card.appendChild(el("p", "section-subtitle qr-audio-note", t("audioCredit")));
+
+    function refresh() {
+      dl.innerHTML = "";
+      const rec = reciter();
+      if (!fsPlugin()) return;
+      if (downloadJob && downloadJob.s === s) {
+        const prog = el("p", "section-subtitle", t("dlProgress")(0, META.surahs[s - 1].v));
+        prog.id = "qr-dl-progress";
+        const cancel = el("button", "btn-ghost", t("dlCancel"));
+        cancel.type = "button";
+        cancel.onclick = () => {
+          if (downloadJob) downloadJob.cancel = true;
+        };
+        dl.appendChild(prog);
+        dl.appendChild(cancel);
+      } else if (isDownloaded(rec.id, s)) {
+        dl.appendChild(el("p", "section-subtitle", `✅ ${t("dlDone")}`));
+        const del = el("button", "btn-ghost", t("dlDelete"));
+        del.type = "button";
+        del.onclick = async () => {
+          await deleteDownload(s);
+          refresh();
+        };
+        dl.appendChild(del);
+      } else {
+        const get = el("button", "btn-secondary", `⬇ ${t("dlStart")(sizeLabel(s))}`);
+        get.type = "button";
+        get.onclick = async () => {
+          dl.innerHTML = "";
+          const prog = el("p", "section-subtitle", t("dlProgress")(0, META.surahs[s - 1].v));
+          const cancel = el("button", "btn-ghost", t("dlCancel"));
+          cancel.type = "button";
+          cancel.onclick = () => {
+            if (downloadJob) downloadJob.cancel = true;
+          };
+          dl.appendChild(prog);
+          dl.appendChild(cancel);
+          try {
+            await downloadSurah(s, (n, total) => {
+              prog.textContent = t("dlProgress")(n, total);
+            });
+          } catch (_) {
+            dl.innerHTML = "";
+            dl.appendChild(el("p", "section-subtitle", t("dlFail")));
+            const retry = el("button", "btn-secondary", t("dlStart")(sizeLabel(s)));
+            retry.type = "button";
+            retry.onclick = refresh;
+            dl.appendChild(retry);
+            return;
+          }
+          if (reader && reader.s === s) refresh();
+        };
+        dl.appendChild(get);
+      }
+    }
+    refresh();
+    body.appendChild(card);
   }
 
   // ---------------------------------------------------------------

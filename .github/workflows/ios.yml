@@ -91,3 +91,13 @@ jobs:
           grep -q "ca-app-pub-6027295757206386/1883912286" "$APP/public/ios-bridge.js"
           ls "$APP/Frameworks" 2>/dev/null | head || true
           echo "OK: ads setup is in the app"
+
+      - name: Check the Quran audio setup is in the app
+        working-directory: ios-app/ios/App
+        run: |
+          APP=build/Build/Products/Debug-iphonesimulator/App.app
+          test "$(/usr/libexec/PlistBuddy -c 'Print :UIBackgroundModes:0' "$APP/Info.plist")" = "audio"
+          grep -q "NoorFS" "$APP/public/ios-bridge.js"
+          test -f "$APP/public/assets/js/quran.js"
+          test -f "$APP/public/assets/data/quran/meta.json"
+          echo "OK: Quran audio setup is in the app"

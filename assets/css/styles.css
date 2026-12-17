@@ -1104,3 +1104,29 @@ body[data-theme="midnight"] #main-nav-tabs .tab-btn.tab-featured:not(.active) {
   background: linear-gradient(135deg, #3a2c0c, #4d3a10);
   color: #ffe9b3;
 }
+
+/* Quran audio */
+.qr-audio { background: var(--bg-soft); border: 1px solid var(--border); border-radius: 16px; padding: 12px; margin-bottom: 18px; }
+.qr-audio-row { display: grid; grid-template-columns: 1fr; gap: 8px; margin: 10px 0; }
+.qr-audio-note { font-size: 0.8rem; margin: 6px 0 0; }
+.qr-dl { margin-top: 8px; display: grid; gap: 6px; }
+.qr-listen { width: 100%; margin-top: 10px; }
+.qv.playing { background: rgba(15, 157, 118, 0.18); box-shadow: 0 0 0 4px rgba(15, 157, 118, 0.18); }
+.qr-player {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: var(--ad-h, 0px);
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px calc(8px + env(safe-area-inset-bottom));
+  background: var(--card);
+  border-top: 1px solid var(--border);
+  box-shadow: 0 -6px 18px rgba(10, 40, 30, 0.12);
+}
+.qr-player.hidden { display: none; }
+.qr-player-label { flex: 1; font-weight: 700; font-size: 0.9rem; text-align: center; }
+.qr-sheet { bottom: calc(var(--ad-h, 0px) + var(--qr-ph, 0px)); }
+.qr-body { padding-bottom: calc(40px + env(safe-area-inset-bottom) + var(--ad-h, 0px) + var(--qr-ph, 0px)); }
