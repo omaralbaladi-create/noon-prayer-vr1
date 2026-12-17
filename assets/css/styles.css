@@ -107,17 +107,20 @@ button {
   position: sticky;
   top: 0;
   z-index: 20;
-  background: rgba(255, 255, 255, 0.75);
-  backdrop-filter: blur(10px);
+  /* Solid, not see-through: a blurred see-through header showed the page text behind it as grey smudges on iPhone. */
+  background: var(--card);
   border: 1px solid var(--border);
   border-radius: 20px;
   padding: 12px;
-  box-shadow: var(--shadow);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.06);
 }
 
-body[data-theme="midnight"] .header-shell {
-  background: rgba(22, 35, 62, 0.82);
-}
+/* Once the page is scrolled, the sticky header shrinks to the title and the three buttons. */
+body.header-compact .header-shell { padding: 8px 12px; }
+body.header-compact .header-badges,
+body.header-compact .app-title p { display: none; }
+body.header-compact .app-title h1 { margin-bottom: 0; }
+body.header-compact .round-icon-btn { width: 38px; height: 38px; box-shadow: none; }
 
 header {
   display: flex;
@@ -991,7 +994,8 @@ th {
 
 /* Inside the Android app the adhan is played by Android itself, so the browser-oriented note is hidden. */
 .is-native-app #alerts-note,
-.is-native-app #install-app-btn {
+.is-native-app #install-app-btn,
+.is-native-app #install-badge {
   display: none !important;
 }
 
@@ -1014,6 +1018,20 @@ th {
 .qr-bm-row { display: flex; gap: 8px; align-items: stretch; }
 .qr-bm-open { flex: 1; text-align: start; }
 .qr-credit { margin-top: 6px; font-size: 0.8rem; }
+.qr-find-btn { margin-bottom: 12px; }
+
+/* "My Khatms" card */
+.qr-khatm-count { display: flex; align-items: baseline; gap: 10px; margin-bottom: 14px; }
+.qr-khatm-num { font-size: 2.4rem; font-weight: 800; line-height: 1; color: var(--primary); }
+.qr-khatm-label { color: var(--text-muted); font-weight: 700; }
+.qr-khatm-current { padding: 12px 0 14px; border-top: 1px solid var(--border); }
+.qr-khatm-caption { margin: 0 0 4px; color: var(--text-muted); font-size: 0.9rem; }
+.qr-khatm-where { margin: 0 0 10px; font-weight: 800; }
+.qr-khatm-bar { display: flex; align-items: center; gap: 10px; }
+.qr-khatm-bar .progress-shell { flex: 1; margin: 0; }
+.qr-khatm-pct { font-weight: 800; min-width: 3.2em; text-align: end; }
+.qr-khatm-links { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 6px 12px; margin-top: 10px; }
+.qr-link { background: none; border: 0; padding: 6px 0; color: var(--text-muted); font-size: 0.85rem; text-decoration: underline; cursor: pointer; }
 
 .qr-reader {
   position: fixed;
