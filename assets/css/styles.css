@@ -1166,3 +1166,12 @@ body[data-theme="midnight"] #main-nav-tabs .tab-btn.tab-featured:not(.active) {
 .qr-body { scroll-behavior: auto; overscroll-behavior: contain; }
 body.qr-open, html:has(body.qr-open) { overflow: hidden; scroll-behavior: auto; overscroll-behavior: none; }
 .qr-reader { overscroll-behavior: none; }
+/* Holding a finger on the Quran text must not start iOS text selection / magnifier (it fights scrolling). A tap opens the verse panel. */
+.qr-body, .qr-text, .qv {
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent;
+}
+.qr-body { touch-action: pan-y; }
+.qr-body select, .qr-body button { -webkit-user-select: none; user-select: none; }

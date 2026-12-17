@@ -847,6 +847,7 @@
     const oldBody = qs("qr-body");
     const body = oldBody.cloneNode(false);
     body.addEventListener("scroll", onReaderScroll, { passive: true });
+    body.addEventListener("contextmenu", (e) => e.preventDefault());
     oldBody.replaceWith(body);
     body.style.visibility = "hidden";
     body.appendChild(el("p", "section-subtitle", "..."));
