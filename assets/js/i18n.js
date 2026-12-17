@@ -523,23 +523,23 @@
       if (azkarMap[index]) btn.textContent = t(azkarMap[index]);
     });
 
-    const sectionTitles = document.querySelectorAll(".section-title");
+    // Static cards only: the Quran tab draws its own titles (assets/js/quran.js) and translates them itself.
+    const outsideQuran = (node) => !node.closest("#quran-app, #quran-reader");
+    const sectionTitles = Array.from(document.querySelectorAll(".section-title")).filter(outsideQuran);
     if (sectionTitles[0]) sectionTitles[0].textContent = t("todayTimes");
     if (sectionTitles[1]) sectionTitles[1].textContent = t("qiblaTitle");
     if (sectionTitles[2]) sectionTitles[2].textContent = t("monthlyTable");
     if (sectionTitles[3]) sectionTitles[3].textContent = t("dailySalah");
     if (sectionTitles[4]) sectionTitles[4].textContent = t("historyTitle");
-    if (sectionTitles[5]) sectionTitles[5].textContent = t("quranTitle");
-    if (sectionTitles[6]) sectionTitles[6].textContent = t("zakatTitle");
+    if (sectionTitles[5]) sectionTitles[5].textContent = t("zakatTitle");
 
-    const subtitles = document.querySelectorAll(".section-subtitle");
+    const subtitles = Array.from(document.querySelectorAll(".section-subtitle")).filter(outsideQuran);
     if (subtitles[0]) subtitles[0].textContent = t("todayTimesSub");
     if (subtitles[1]) subtitles[1].textContent = t("qiblaSub");
     if (subtitles[2]) subtitles[2].textContent = t("monthlyTableSub");
     if (subtitles[3]) subtitles[3].textContent = t("dailySalahSub");
     if (subtitles[4]) subtitles[4].textContent = t("historySub");
-    if (subtitles[5]) subtitles[5].textContent = t("quranSub");
-    if (subtitles[6]) subtitles[6].textContent = t("zakatSub");
+    if (subtitles[5]) subtitles[5].textContent = t("zakatSub");
 
     const azkarNote = document.querySelector(".azkar-note");
     if (azkarNote) azkarNote.textContent = t("azkarNote");

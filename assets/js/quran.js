@@ -65,6 +65,15 @@
       finishSurah: "أتممت قراءة هذه السورة",
       finishedSurah: "تم تسجيل إتمام السورة",
       khatmCount: (n) => `عدد الختمات المكتملة: ${n}`,
+      myKhatms: "ختماتي",
+      khatmsDone: "عدد الختمات",
+      currentKhatm: "الختمة الحالية",
+      notStarted: "لم تبدأ بعد",
+      continueShort: "متابعة القراءة",
+      addKhatm: "أتممت ختمة خارج التطبيق",
+      addKhatmAsk: "إضافة ختمة واحدة إلى العدد؟",
+      restart: "ابدأ الختمة من جديد",
+      restartAsk: "إعادة الختمة الحالية إلى البداية؟ عدد الختمات لن يتغير.",
       readToday: "اقرأ ورد اليوم",
       reminderOn: "تذكير يومي بالقراءة",
       reminderTime: "وقت التذكير",
@@ -141,6 +150,15 @@
       finishSurah: "I finished this surah",
       finishedSurah: "Surah marked as finished",
       khatmCount: (n) => `Khatms completed: ${n}`,
+      myKhatms: "My Khatms",
+      khatmsDone: "Khatms completed",
+      currentKhatm: "Current khatm",
+      notStarted: "Not started yet",
+      continueShort: "Continue reading",
+      addKhatm: "I finished a khatm outside the app",
+      addKhatmAsk: "Add one khatm to the count?",
+      restart: "Restart the current khatm",
+      restartAsk: "Move the current khatm back to the start? The khatm count stays the same.",
       readToday: "Read today's portion",
       reminderOn: "Daily reading reminder",
       reminderTime: "Reminder time",
@@ -287,6 +305,28 @@
     return toIdx(last.s, last.a);
   }
 
+  // Khatm position: the furthest verse read in order in the current khatm (1..6236, 0 = not started).
+  // It only moves forward, and only inside the surah that holds the next unread verse, so opening
+  // Al-Kahf on a Friday or reciting An-Nas never moves it or counts a khatm.
+  // (Older saves have no khatmPos: it starts from the last-read verse.)
+  function khatmIdx() {
+    const q = state();
+    if (!META) return 0;
+    if (!Number.isFinite(Number(q.khatmPos))) q.khatmPos = q.khatmCounted ? TOTAL : lastIdx();
+    return Math.min(TOTAL, Math.max(0, Number(q.khatmPos)));
+  }
+
+  // Reading verse (s, a): moves the khatm on if this is reading in order.
+  function advanceKhatm(s, a) {
+    const q = state();
+    const pos = khatmIdx();
+    if (pos >= TOTAL) return;
+    const idx = toIdx(s, a);
+    if (idx <= pos) return;
+    if (fromIdx(pos + 1).s !== s) return; // a jump to another surah
+    q.khatmPos = idx;
+  }
+
   function arabicNumber(n) {
     return String(n).replace(/\d/g, (d) => "٠١٢٣٤٥٦٧٨٩"[d]);
   }
@@ -310,7 +350,7 @@
   // ---------------------------------------------------------------
   function ensurePlanDay() {
     const q = state();
-    const li = lastIdx();
+    const li = khatmIdx();
     const today = dayKey();
     if (q.plan.day !== today || li < q.plan.startIdx) {
       q.plan.day = today;
@@ -339,33 +379,73 @@
     return wrap;
   }
 
-  function renderContinue(root) {
+  // "My Khatms": how many times the Quran was finished and where the current khatm stands.
+  // The current position is the last-read verse saved by the reader.
+  function renderKhatm(root) {
     const q = state();
-    const card = section(t("title"));
+    const card = section(t("myKhatms"));
+    card.classList.add("qr-khatm");
+
+    const count = el("div", "qr-khatm-count");
+    count.appendChild(el("span", "qr-khatm-num", String(Number(q.khatmCount) || 0)));
+    count.appendChild(el("span", "qr-khatm-label", t("khatmsDone")));
+    card.appendChild(count);
+
+    const li = khatmIdx();
+    const at = li > 0 ? fromIdx(li) : null;
+    const finished = li >= TOTAL;
+    const pct = finished ? 100 : Math.floor((li / TOTAL) * 100);
+
+    const cur = el("div", "qr-khatm-current");
+    cur.appendChild(el("p", "qr-khatm-caption", t("currentKhatm")));
+    if (finished) cur.appendChild(el("p", "qr-khatm-where", t("khatmDone")));
+    else if (at) cur.appendChild(el("p", "qr-khatm-where", `${t("juz")} ${juzOf(at.s, at.a)} • ${t("surah")} ${surahName(at.s)}`));
+    else cur.appendChild(el("p", "qr-khatm-where", t("notStarted")));
+
+    const row = el("div", "qr-khatm-bar");
+    const shell = el("div", "progress-shell");
+    const fill = el("div", "progress-fill");
+    fill.style.width = `${pct}%`;
+    shell.appendChild(fill);
+    row.appendChild(shell);
+    row.appendChild(el("span", "qr-khatm-pct", `${pct}%`));
+    cur.appendChild(row);
+    card.appendChild(cur);
+
     const btn = el("button", "btn-primary qr-continue");
     btn.type = "button";
-    if (q.last) {
-      btn.textContent = `${t("continue")}: ${surahName(q.last.s)} ${t("verse")} ${q.last.a}`;
-      btn.onclick = () => openReader(q.last.s, q.last.a);
+    if (finished) {
+      btn.textContent = t("newKhatm");
+      btn.onclick = startNewKhatm;
+    } else if (at) {
+      btn.textContent = t("continueShort");
+      btn.onclick = () => openReader(at.s, at.a);
     } else {
       btn.textContent = t("startFrom");
       btn.onclick = () => openReader(1, 1);
     }
     card.appendChild(btn);
-    const find = el("button", "btn-secondary qr-continue");
-    find.type = "button";
-    find.textContent = t("searchBtn");
-    find.onclick = openSearch;
-    find.style.marginTop = "10px";
-    card.appendChild(find);
-    card.appendChild(el("p", "section-subtitle", t("khatmCount")(Number(q.khatmCount) || 0)));
-    if (lastIdx() >= TOTAL) {
-      const again = el("button", "btn-secondary");
-      again.type = "button";
-      again.textContent = t("newKhatm");
-      again.onclick = startNewKhatm;
-      card.appendChild(again);
+
+    const links = el("div", "qr-khatm-links");
+    const add = el("button", "qr-link", t("addKhatm"));
+    add.type = "button";
+    add.onclick = () => {
+      if (!window.confirm(t("addKhatmAsk"))) return;
+      q.khatmCount = (Number(q.khatmCount) || 0) + 1;
+      window.StorageAPI?.saveState?.();
+      render();
+    };
+    links.appendChild(add);
+    if (at && !finished) {
+      const restart = el("button", "qr-link", t("restart"));
+      restart.type = "button";
+      restart.onclick = () => {
+        if (!window.confirm(t("restartAsk"))) return;
+        startNewKhatm();
+      };
+      links.appendChild(restart);
     }
+    card.appendChild(links);
     root.appendChild(card);
   }
 
@@ -405,7 +485,7 @@
         box.appendChild(again);
       } else {
         box.appendChild(el("p", "section-subtitle", t("todayRange")(place(p.start), place(p.end), p.end - p.start + 1)));
-        const li = lastIdx();
+        const li = khatmIdx();
         const total = p.end - q.plan.startIdx;
         const done = Math.max(0, Math.min(total, li - q.plan.startIdx));
         const shell = el("div", "progress-shell");
@@ -484,6 +564,11 @@
   function renderBrowse(root) {
     const q = state();
     const card = section(t("browse"));
+    const find = el("button", "btn-secondary qr-continue qr-find-btn");
+    find.type = "button";
+    find.textContent = t("searchBtn");
+    find.onclick = openSearch;
+    card.appendChild(find);
     const tabs = el("div", "qr-tabs");
     const bSurah = el("button", "btn-secondary", t("surahs"));
     const bJuz = el("button", "btn-ghost", t("juzs"));
@@ -588,7 +673,7 @@
       return;
     }
     root.innerHTML = "";
-    renderContinue(root);
+    renderKhatm(root);
     renderPlan(root);
     renderBrowse(root);
   }
@@ -691,7 +776,7 @@
   function noteKhatm() {
     const q = state();
     if (!META || q.khatmCounted) return;
-    if (lastIdx() >= TOTAL) {
+    if (khatmIdx() >= TOTAL) {
       q.khatmCount = Number(q.khatmCount) + 1;
       q.khatmCounted = true;
       window.StorageAPI?.saveState?.();
@@ -701,6 +786,7 @@
   function startNewKhatm() {
     const q = state();
     q.last = null;
+    q.khatmPos = 0;
     q.khatmCounted = false;
     q.plan = { day: "", startIdx: 0 };
     window.StorageAPI?.saveState?.();
@@ -711,6 +797,7 @@
     const q = state();
     if (q.last && q.last.s === s && q.last.a === a) return;
     q.last = { s, a };
+    advanceKhatm(s, a);
     noteKhatm();
     save();
   }
@@ -911,6 +998,7 @@
     last.type = "button";
     last.onclick = () => {
       state().last = { s, a };
+      state().khatmPos = toIdx(s, a); // the user's own choice: also places the khatm here
       noteKhatm();
       window.StorageAPI?.saveState?.();
       last.textContent = t("lastSet");
@@ -1472,7 +1560,7 @@
     if (!META) return { title: L.notifTitle, body: L.notifStart };
     const q = state();
     const p = portion();
-    const li = lastIdx();
+    const li = khatmIdx();
     if (p && !p.finished) {
       const from = fromIdx(Math.min(Math.max(li + 1, p.start), TOTAL));
       return { title: L.notifTitle, body: L.notifPlan(p.end - p.start + 1, `${surahName(from.s)} ${from.a}`) };

@@ -541,7 +541,6 @@
     window.DOM.on("reset-azkar-btn", "click", resetAzkarToday);
     window.DOM.on("tasbih-increment-btn", "click", incrementTasbih);
     window.DOM.on("tasbih-reset-btn", "click", resetTasbih);
-    window.DOM.on("reset-khatm-btn", "click", resetQuranKhatm);
     window.DOM.on("export-csv-btn", "click", () => window.Prayer?.exportMonthCSV?.());
 
     window.DOM.on("month-prev-btn", "click", () => {
@@ -670,6 +669,17 @@
       window.APP_STATE.settings.debugEnabled = e.target.checked;
       persistAndRender();
     });
+
+    // Shrink the sticky header once the page is scrolled, so it does not cover a third of a phone screen.
+    // Two thresholds so it does not flicker when the page sits right at the edge.
+    const onScroll = () => {
+      const y = window.scrollY || 0;
+      const compact = document.body.classList.contains("header-compact");
+      if (!compact && y > 80) document.body.classList.add("header-compact");
+      else if (compact && y < 20) document.body.classList.remove("header-compact");
+    };
+    window.addEventListener("scroll", onScroll, { passive: true });
+    onScroll();
 
     window.addEventListener("online", handleOnlineStatus);
     window.addEventListener("offline", handleOnlineStatus);
@@ -1153,50 +1163,6 @@
 
   function renderQuran() {
     window.Quran?.render?.();
-    const grid = window.DOM.qs("juz-grid");
-    if (!grid) return;
-
-    grid.innerHTML = "";
-
-    for (let i = 1; i <= 30; i++) {
-      const btn = document.createElement("button");
-      const done = window.APP_STATE.trackers.quranDone.includes(i);
-      btn.className = `juz-btn ${done ? "done" : ""}`;
-      btn.textContent = lang() === "ar" ? `جزء ${i}` : `Juz ${i}`;
-      btn.onclick = () => {
-        const arr = window.APP_STATE.trackers.quranDone;
-        if (arr.includes(i)) {
-          window.APP_STATE.trackers.quranDone = arr.filter((x) => x !== i);
-        } else {
-          arr.push(i);
-          window.APP_STATE.trackers.quranDone = arr.sort((a, b) => a - b);
-        }
-        persistAndRender();
-      };
-      grid.appendChild(btn);
-    }
-
-    const doneCount = window.APP_STATE.trackers.quranDone.length;
-    const pct = window.Utils.percent(doneCount, 30);
-
-    const bar = window.DOM.qs("quran-progress-bar");
-    if (bar) bar.style.width = `${pct}%`;
-
-    window.DOM.setText(
-      "quran-progress-text",
-      lang() === "ar"
-        ? `${doneCount} / 30 جزء مكتمل (${pct}%)`
-        : `${doneCount} / 30 completed (${pct}%)`
-    );
-  }
-
-  function resetQuranKhatm() {
-    // Resetting after all 30 juz were ticked counts as one completed khatm.
-    if (window.APP_STATE.trackers.quranDone.length >= 30 && window.APP_STATE.quran) {
-      window.APP_STATE.quran.khatmCount = (Number(window.APP_STATE.quran.khatmCount) || 0) + 1;
-    }
-    window.APP_STATE.trackers.quranDone = [];
-    persistAndRender();
   }
 
   // Fills the zakat price fields from the daily market price, unless the user typed their own.
