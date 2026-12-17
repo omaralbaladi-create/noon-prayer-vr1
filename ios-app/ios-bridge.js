@@ -260,11 +260,10 @@
 
   // ---- Screen layout ----------------------------------------------------------------------------
   // The web view runs full screen (contentInset "never"), so keep the page clear of the status bar / notch
-  // and the home bar, and keep the sticky header below the status bar when scrolling.
+  // and the home bar. The header scrolls with the page; a slim bar slides in below the status bar when scrolling up.
   const style = document.createElement("style");
   style.textContent =
     "body{padding-top:calc(12px + env(safe-area-inset-top)) !important;padding-bottom:calc(36px + env(safe-area-inset-bottom) + var(--ad-h, 0px)) !important}" +
-    ".header-shell{top:env(safe-area-inset-top) !important}" +
     'body::before{content:"";position:fixed;top:0;left:0;right:0;height:env(safe-area-inset-top);background:var(--bg);z-index:30;pointer-events:none}';
   document.head.appendChild(style);
 

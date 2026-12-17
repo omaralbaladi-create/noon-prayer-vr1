@@ -1187,7 +1187,7 @@ body.qr-open, html:has(body.qr-open) { overflow: hidden; scroll-behavior: auto; 
   top: 0;
   left: 0;
   right: 0;
-  z-index: 20;
+  z-index: 40;
   display: flex;
   align-items: center;
   justify-content: space-between;
