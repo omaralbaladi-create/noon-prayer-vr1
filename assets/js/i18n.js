@@ -39,7 +39,7 @@
       history: "الأيام السابقة",
       azkar: "الأذكار",
       tasbih: "التسبيح",
-      quran: "ختم القرآن",
+      quran: "القرآن",
       zakat: "الزكاة",
 
       todayTimes: "مواقيت اليوم",
@@ -243,7 +243,7 @@
       history: "Past Days",
       azkar: "Azkar",
       tasbih: "Praise",
-      quran: "Completing the Quran",
+      quran: "Quran",
       zakat: "Zakat",
 
       todayTimes: "Today's times",
