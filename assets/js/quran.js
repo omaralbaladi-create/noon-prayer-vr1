@@ -29,6 +29,9 @@
       todayDone: "أتممت ورد اليوم، بارك الله فيك",
       khatmDone: "ما شاء الله، أتممت الختمة",
       newKhatm: "بدء ختمة جديدة",
+      finishSurah: "أتممت قراءة هذه السورة",
+      finishedSurah: "تم تسجيل إتمام السورة",
+      khatmCount: (n) => `عدد الختمات المكتملة: ${n}`,
       readToday: "اقرأ ورد اليوم",
       reminderOn: "تذكير يومي بالقراءة",
       reminderTime: "وقت التذكير",
@@ -78,6 +81,9 @@
       todayDone: "Today's reading is done. May Allah bless you",
       khatmDone: "You have completed the Quran",
       newKhatm: "Start a new khatm",
+      finishSurah: "I finished this surah",
+      finishedSurah: "Surah marked as finished",
+      khatmCount: (n) => `Khatms completed: ${n}`,
       readToday: "Read today's portion",
       reminderOn: "Daily reading reminder",
       reminderTime: "Reminder time",
@@ -152,6 +158,8 @@
     if (!q.reminder || typeof q.reminder !== "object") q.reminder = { enabled: false, time: "21:00" };
     if (!q.plan || typeof q.plan !== "object") q.plan = { day: "", startIdx: 0 };
     if (!Number.isFinite(Number(q.goalDays))) q.goalDays = 0;
+    if (!Number.isFinite(Number(q.khatmCount)) || q.khatmCount < 0) q.khatmCount = 0;
+    if (typeof q.khatmCounted !== "boolean") q.khatmCounted = false;
     if (!Number.isFinite(Number(q.fontScale)) || q.fontScale < 0.8 || q.fontScale > 2) q.fontScale = 1;
     return q;
   }
@@ -284,6 +292,14 @@
       btn.onclick = () => openReader(1, 1);
     }
     card.appendChild(btn);
+    card.appendChild(el("p", "section-subtitle", t("khatmCount")(Number(q.khatmCount) || 0)));
+    if (lastIdx() >= TOTAL) {
+      const again = el("button", "btn-secondary");
+      again.type = "button";
+      again.textContent = t("newKhatm");
+      again.onclick = startNewKhatm;
+      card.appendChild(again);
+    }
     root.appendChild(card);
   }
 
@@ -319,12 +335,7 @@
         const again = el("button", "btn-secondary");
         again.type = "button";
         again.textContent = t("newKhatm");
-        again.onclick = () => {
-          q.last = null;
-          q.plan = { day: "", startIdx: 0 };
-          window.StorageAPI?.saveState?.();
-          render();
-        };
+        again.onclick = startNewKhatm;
         box.appendChild(again);
       } else {
         box.appendChild(el("p", "section-subtitle", t("todayRange")(place(p.start), place(p.end), p.end - p.start + 1)));
@@ -579,10 +590,31 @@
     window.StorageAPI?.saveState?.();
   }
 
+  // Reaching the last verse of An-Nas completes one khatm. It is counted once; starting a new khatm re-arms it.
+  function noteKhatm() {
+    const q = state();
+    if (!META || q.khatmCounted) return;
+    if (lastIdx() >= TOTAL) {
+      q.khatmCount = Number(q.khatmCount) + 1;
+      q.khatmCounted = true;
+      window.StorageAPI?.saveState?.();
+    }
+  }
+
+  function startNewKhatm() {
+    const q = state();
+    q.last = null;
+    q.khatmCounted = false;
+    q.plan = { day: "", startIdx: 0 };
+    window.StorageAPI?.saveState?.();
+    render();
+  }
+
   function setLast(s, a) {
     const q = state();
     if (q.last && q.last.s === s && q.last.a === a) return;
     q.last = { s, a };
+    noteKhatm();
     save();
   }
 
@@ -593,6 +625,13 @@
       const body = qs("qr-body");
       const top = body.getBoundingClientRect().top + 24;
       const verses = body.querySelectorAll(".qv");
+      // Scrolled to the very end of the surah: the whole surah has been read.
+      if (body.scrollTop + body.clientHeight >= body.scrollHeight - 12 && verses.length) {
+        const lastA = Number(verses[verses.length - 1].dataset.a);
+        setLast(reader.s, lastA);
+        qs("qr-title").textContent = `${surahName(reader.s)} • ${t("juz")} ${juzOf(reader.s, lastA)}`;
+        return;
+      }
       for (let i = 0; i < verses.length; i += 1) {
         if (verses[i].getBoundingClientRect().bottom > top) {
           const a = Number(verses[i].dataset.a);
@@ -650,6 +689,17 @@
       text.appendChild(span);
     });
     body.appendChild(text);
+
+    const finish = el("button", "btn-primary qr-finish", t("finishSurah"));
+    finish.type = "button";
+    finish.onclick = () => {
+      setLast(s, verses.length);
+      noteKhatm();
+      window.StorageAPI?.saveState?.();
+      finish.textContent = t("finishedSurah");
+      finish.disabled = true;
+    };
+    body.appendChild(finish);
 
     const nav = el("div", "qr-nav");
     const prev = el("button", "btn-secondary", t("prevSurah"));
@@ -760,6 +810,7 @@
     last.type = "button";
     last.onclick = () => {
       state().last = { s, a };
+      noteKhatm();
       window.StorageAPI?.saveState?.();
       last.textContent = t("lastSet");
     };

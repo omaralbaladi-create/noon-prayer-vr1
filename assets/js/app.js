@@ -1191,6 +1191,10 @@
   }
 
   function resetQuranKhatm() {
+    // Resetting after all 30 juz were ticked counts as one completed khatm.
+    if (window.APP_STATE.trackers.quranDone.length >= 30 && window.APP_STATE.quran) {
+      window.APP_STATE.quran.khatmCount = (Number(window.APP_STATE.quran.khatmCount) || 0) + 1;
+    }
     window.APP_STATE.trackers.quranDone = [];
     persistAndRender();
   }
