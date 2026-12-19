@@ -1071,7 +1071,12 @@ body.qr-open { overflow: hidden; }
   text-align: justify;
 }
 .qv { cursor: pointer; border-radius: 8px; transition: background 0.15s ease; }
-.qv.sel { background: var(--bg-soft); box-shadow: 0 0 0 4px var(--bg-soft); }
+.qv.sel {
+  background: rgba(15, 157, 118, 0.34);
+  background: color-mix(in srgb, var(--primary) 34%, transparent);
+  box-shadow: 0 0 0 4px rgba(15, 157, 118, 0.34);
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--primary) 34%, transparent);
+}
 .qn { color: var(--primary); font-size: 0.8em; white-space: nowrap; }
 .qr-nav { display: flex; gap: 10px; margin-top: 24px; }
 .qr-nav button { flex: 1; }
