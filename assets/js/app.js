@@ -230,7 +230,27 @@
     });
   }
 
+  // The calendar emoji always shows "JUL 17" on iPhone, so the Month tab draws its own icon with today's date.
+  function updateCalIcon() {
+    const m = document.getElementById("tab-cal-m");
+    const d = document.getElementById("tab-cal-d");
+    if (!m || !d) return;
+    const now = new Date();
+    const ar = lang() === "ar";
+    try {
+      m.textContent = now.toLocaleDateString(ar ? "ar-u-nu-latn-ca-gregory" : "en-US", { month: "short" }).toUpperCase();
+    } catch (_) {
+      m.textContent = String(now.getMonth() + 1);
+    }
+    d.textContent = String(now.getDate());
+  }
+
   function init() {
+    setTimeout(updateCalIcon, 400); // after the saved language is loaded
+    setInterval(updateCalIcon, 60000);
+    document.addEventListener("visibilitychange", updateCalIcon);
+    document.getElementById("lang-toggle-btn")?.addEventListener("click", () => setTimeout(updateCalIcon, 80));
+    document.getElementById("mini-bar")?.addEventListener("click", () => setTimeout(updateCalIcon, 80));
     const firstRun = isFirstRun();
 
     window.StorageAPI.loadState();

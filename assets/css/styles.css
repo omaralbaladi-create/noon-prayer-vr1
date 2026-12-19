@@ -1210,3 +1210,9 @@ body.qr-open .mini-bar { display: none; }
 /* Long-pressing page text must not start iOS text selection (it made the page glitch); typing fields stay selectable. */
 body { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
 input, textarea, select, [contenteditable="true"] { -webkit-user-select: text; user-select: text; }
+
+/* Month tab icon: small calendar showing today's month and day */
+.tab-cal { display: inline-flex; flex-direction: column; align-items: stretch; width: 1.55rem; height: 1.45rem; border-radius: 5px; overflow: hidden; border: 1.5px solid #d94a4a; background: #fff; color: #222; line-height: 1; }
+.tab-cal-m { background: #d94a4a; color: #fff; font-size: 0.42rem; font-weight: 800; letter-spacing: 0; padding: 1.5px 0; text-align: center; white-space: nowrap; }
+.tab-cal-d { flex: 1; display: flex; align-items: center; justify-content: center; font-size: 0.82rem; font-weight: 800; font-family: system-ui, sans-serif; }
+.tab-btn.active .tab-cal { border-color: #fff; }
