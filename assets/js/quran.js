@@ -98,6 +98,7 @@
       unbookmark: "إزالة العلامة",
       setLast: "اجعلها آخر قراءة",
       lastSet: "تم الحفظ",
+      lastMark: "📍 آخر قراءة",
       prevVerse: "الآية السابقة",
       nextVerse: "الآية التالية",
       loadFail: "تعذر تحميل السورة. تحقق من الاتصال.",
@@ -183,6 +184,7 @@
       unbookmark: "Remove bookmark",
       setLast: "Set as last read",
       lastSet: "Saved",
+      lastMark: "📍 Last read",
       prevVerse: "Previous verse",
       nextVerse: "Next verse",
       loadFail: "Could not load the surah. Check your connection.",
@@ -793,6 +795,25 @@
     render();
   }
 
+  // Marks in the text: a tag above the verse where you left off (the point you resume from), and a ribbon on bookmarked verses.
+  function applyMarks(markA) {
+    const body = qs("qr-body");
+    if (!body || !reader) return;
+    body.querySelectorAll(".qmark").forEach((n) => n.remove());
+    body.querySelectorAll(".qv-mark").forEach((n) => n.classList.remove("qv-mark"));
+    reader.markA = markA;
+    if (markA) {
+      const target = body.querySelector(`.qv[data-a="${markA}"]`);
+      if (target) {
+        target.classList.add("qv-mark");
+        const tag = el("div", "qmark", t("lastMark"));
+        target.parentNode.insertBefore(tag, target);
+      }
+    }
+    const marked = new Set(state().bookmarks.filter((b) => b.s === reader.s).map((b) => b.a));
+    body.querySelectorAll(".qv").forEach((n) => n.classList.toggle("qv-bm", marked.has(Number(n.dataset.a))));
+  }
+
   function setLast(s, a) {
     const q = state();
     if (q.last && q.last.s === s && q.last.a === a) return;
@@ -920,6 +941,8 @@
       text.appendChild(span);
     });
     body.appendChild(text);
+    // The resume point is fixed while reading (it follows your scrolling in the background), so you can see where you left off.
+    applyMarks(state().last && state().last.s === s && state().last.a > 0 ? state().last.a : 0);
 
     const finish = el("button", "btn-primary qr-finish", t("finishSurah"));
     finish.type = "button";
@@ -1047,6 +1070,7 @@
       else q.bookmarks.push({ s, a });
       window.StorageAPI?.saveState?.();
       bm.textContent = isBookmarked(s, a) ? t("unbookmark") : t("bookmark");
+      if (reader && reader.s === s) applyMarks(reader.markA || 0);
     };
 
     const last = el("button", "btn-secondary", t("setLast"));
@@ -1057,6 +1081,7 @@
       noteKhatm();
       window.StorageAPI?.saveState?.();
       last.textContent = t("lastSet");
+      if (reader && reader.s === s) applyMarks(a);
     };
 
     actions.appendChild(prev);
