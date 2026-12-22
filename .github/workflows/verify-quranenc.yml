@@ -2,15 +2,20 @@ name: verify-quranenc
 on:
   push:
     branches: [verify/quranenc]
+permissions:
+  contents: write
 jobs:
   verify:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - run: python3 tools/verify_quranenc.py | tee report.txt
-      - uses: actions/upload-artifact@v4
-        with:
-          name: quranenc
-          path: |
-            quranenc-out
-            report.txt
+      - name: Publish the downloaded data on its own branch
+        run: |
+          mkdir -p /tmp/out && cp -r quranenc-out report.txt /tmp/out/
+          git config user.name "github-actions"; git config user.email "actions@github.com"
+          git checkout --orphan data/quranenc
+          git rm -rf . >/dev/null 2>&1 || true
+          cp -r /tmp/out/* .
+          git add -A && git commit -q -m "QuranEnc text fetched $(date -u +%F)"
+          git push -f origin data/quranenc

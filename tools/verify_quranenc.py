@@ -21,6 +21,10 @@ print("translations:", len(items))
 for t in items:
     if t.get("language_iso_code") == "ar" or "arabic" in t.get("key", ""):
         print("ARABIC-ish:", t.get("key"), t.get("version"), t.get("last_update"), (t.get("title") or "")[:60])
+print("LANGS:", sorted({t.get("language_iso_code") for t in items}))
+for t in items:
+    if t.get("language_iso_code") in ("ar", "ara", "arabic") or "moyassar" in t.get("key", "") or "quran" in t.get("key", "").lower():
+        print("AR-LIKE:", t.get("key"), t.get("version"), t.get("last_update"), t.get("language_iso_code"))
 ref = next((t for t in items if t.get("key") == "english_saheeh"), None)
 print("english_saheeh:", ref and (ref.get("version"), ref.get("last_update")))
 
