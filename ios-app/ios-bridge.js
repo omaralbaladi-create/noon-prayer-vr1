@@ -213,9 +213,27 @@
   let adsStarted = false;
   let adListeners = false;
 
+  let adHeight = 0;
+  let adsSuspended = false;
+
   function setAdHeight(h) {
-    document.documentElement.style.setProperty("--ad-h", (Number(h) > 0 ? Math.round(Number(h)) : 0) + "px");
+    adHeight = Number(h) > 0 ? Math.round(Number(h)) : 0;
+    document.documentElement.style.setProperty("--ad-h", (adsSuspended ? 0 : adHeight) + "px");
   }
+
+  // The Quran reader asks for no ad while it is open (no ad may sit next to the Quran text).
+  window.NoorAds = {
+    suspend() {
+      adsSuspended = true;
+      document.documentElement.style.setProperty("--ad-h", "0px");
+      if (AD && adsStarted) AD.hideBanner().catch(() => {});
+    },
+    resume() {
+      adsSuspended = false;
+      document.documentElement.style.setProperty("--ad-h", adHeight + "px");
+      if (AD && adsStarted) AD.resumeBanner().catch(() => {});
+    },
+  };
 
   async function startAds() {
     if (!AD || adsRunning) return;
@@ -249,6 +267,7 @@
         AD.addListener("bannerAdFailedToLoad", () => setAdHeight(0));
       }
       await AD.showBanner({ adId: BANNER_ID, adSize: "ADAPTIVE_BANNER", position: "BOTTOM_CENTER", margin: 0, npa: !!info.noForm });
+      if (adsSuspended) AD.hideBanner().catch(() => {}); // the reader is open right now
     } catch (err) {
       adsStarted = false;
       setAdHeight(0);

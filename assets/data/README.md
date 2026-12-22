@@ -1,7 +1,7 @@
 # Quran data
 
-- `quran/<n>.json`: Uthmani text of surah n, one string per verse. Source: quranenc.com via the `quran-json` package (licence in that package: CC BY-SA 4.0 / CC BY 4.0). Text must not be altered.
+- `quran/<n>.json`: the Arabic Quran text of surah n, one string per verse, **exactly as published by QuranEnc.com** (the `arabic_text` field of its API, fetched 2026-12-22). QuranEnc's terms of use, confirmed by their team in writing on 2026-12-22: the text stays complete and unchanged; the source is shown clearly where the text appears (the app shows "Source: QuranEnc.com" with the text version); the content stays free for every user; it is updated to the latest version before each release; errors found are reported to QuranEnc; an ad may not appear next to the Quran text (the app hides its banner whenever the reader is open). **Do not edit these files by hand**; to update them, re-fetch from the QuranEnc API (`/api/v1/translation/sura/<key>/<n>`, field `arabic_text`) and replace them. QuranEnc gives the Arabic text no version number, so the app shows the fetch date (`QURAN_TEXT_VERSION` in `assets/js/quran.js`).
 - `tafsir/<n>.json`: Al-Tafsir Al-Muyassar, one entry per verse. Source: the `ar.muyassar` edition of the Al Quran Cloud data. Copyright: King Fahd Glorious Quran Printing Complex (مجمع الملك فهد لطباعة المصحف الشريف). Must not be altered; credit is shown in the app.
-- `quran/meta.json`: surah names, verse counts and the 30 juz start positions.
+- `quran/meta.json`: surah names, verse counts, character counts (used for download size estimates) and the 30 juz start positions.
 
-The files were generated with a script that checks: 114 surahs, 6,236 verses, the same verse count per surah in both sources, and verse numbers in order.
+The files were checked: 114 surahs, 6,236 verses, the same verse count per surah in both sources, and verse numbers in order.

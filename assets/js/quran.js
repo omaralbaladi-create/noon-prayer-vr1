@@ -21,6 +21,9 @@
     { id: "basit", ar: "عبد الباسط عبد الصمد (مرتل)", en: "Abdul Basit (Murattal)", folder: "Abdul_Basit_Murattal_64kbps" }
   ];
 
+  // The Arabic text is QuranEnc's own, unchanged (assets/data/README.md). QuranEnc gives the Arabic text no version number,
+  // so the date it was fetched is shown as its version.
+  const QURAN_TEXT_VERSION = "2026-12-22";
   const STR = {
     ar: {
       title: "قراءة القرآن",
@@ -99,10 +102,11 @@
       setLast: "اجعلها آخر قراءة",
       lastSet: "تم الحفظ",
       lastMark: "📍 آخر قراءة",
+      textSource: `نص القرآن الكريم — المصدر: QuranEnc.com • نسخة النص: \u2066${QURAN_TEXT_VERSION}\u2069`,
       prevVerse: "الآية السابقة",
       nextVerse: "الآية التالية",
       loadFail: "تعذر تحميل السورة. تحقق من الاتصال.",
-      credit: "نص المصحف من موقع quranenc.com. التفسير الميسر: مجمع الملك فهد لطباعة المصحف الشريف.",
+      credit: "نص المصحف: المصدر QuranEnc.com (بدون أي تعديل). التفسير الميسر: مجمع الملك فهد لطباعة المصحف الشريف.",
       notifTitle: "ورد القرآن",
       notifLast: (name, a) => `أكمل قراءتك من ${name} آية ${a}`,
       notifPlan: (n, from) => `ورد اليوم ${n} آية، ابدأ من ${from}`,
@@ -185,10 +189,11 @@
       setLast: "Set as last read",
       lastSet: "Saved",
       lastMark: "📍 Last read",
+      textSource: `Quran text — Source: QuranEnc.com • text version: \u2066${QURAN_TEXT_VERSION}\u2069`,
       prevVerse: "Previous verse",
       nextVerse: "Next verse",
       loadFail: "Could not load the surah. Check your connection.",
-      credit: "Quran text: quranenc.com. Tafsir Al-Muyassar: King Fahd Glorious Quran Printing Complex.",
+      credit: "Quran text: source QuranEnc.com (unchanged). Tafsir Al-Muyassar: King Fahd Glorious Quran Printing Complex.",
       notifTitle: "Quran reading",
       notifLast: (name, a) => `Continue from ${name}, verse ${a}`,
       notifPlan: (n, from) => `Today's reading is ${n} verses, start from ${from}`,
@@ -924,6 +929,7 @@
 
     body.innerHTML = "";
     renderAudioCard(body, s);
+    body.appendChild(el("p", "qr-source", t("textSource")));
     if (s !== 1 && s !== 9) {
       body.appendChild(el("p", "qr-bismillah", "بِسْمِ ٱللَّهِ ٱلرَّحْمَٰنِ ٱلرَّحِيمِ"));
     }
@@ -1044,6 +1050,7 @@
     verseBox.setAttribute("dir", "rtl");
     verseBox.setAttribute("lang", "ar");
     sheet.appendChild(verseBox);
+    sheet.appendChild(el("p", "qr-source", t("textSource")));
 
     sheet.appendChild(el("p", "center-strong", t("tafsir")));
     const tafsirBox = el("p", "qr-tafsir", t("tafsirLoading"));
@@ -1197,8 +1204,10 @@
     hint.id = "qr-search-hint";
     const results = el("div", "qr-results");
     results.id = "qr-results";
+    const srcLine = el("p", "qr-source", t("textSource"));
     panel.appendChild(head);
     panel.appendChild(hint);
+    panel.appendChild(srcLine);
     panel.appendChild(results);
     node.appendChild(panel);
     let timer = null;
@@ -1749,6 +1758,22 @@
     });
   }
   bindTab();
+
+  // No ad may appear next to the Quran text (QuranEnc's condition): hide the banner while the reader, search or verse panel is open.
+  function watchReaderForAds() {
+    if (!window.MutationObserver || !document.body) return;
+    let hidden = false;
+    new MutationObserver(() => {
+      const open = document.body.classList.contains("qr-open");
+      if (open === hidden) return;
+      hidden = open;
+      try {
+        if (open) window.NoorAds?.suspend?.();
+        else window.NoorAds?.resume?.();
+      } catch (_) {}
+    }).observe(document.body, { attributes: true, attributeFilter: ["class"] });
+  }
+  watchReaderForAds();
 
   window.Quran = { render, init, openReader, reminderRows, checkReminder };
 
