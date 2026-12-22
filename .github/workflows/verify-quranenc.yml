@@ -1,0 +1,16 @@
+name: verify-quranenc
+on:
+  push:
+    branches: [verify/quranenc]
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 tools/verify_quranenc.py | tee report.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: quranenc
+          path: |
+            quranenc-out
+            report.txt
