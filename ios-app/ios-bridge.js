@@ -21,6 +21,29 @@
   const LN = nativePlugin("LocalNotifications");
   // File storage for offline Quran recitation (used by assets/js/quran.js).
   window.NoorFS = nativePlugin("Filesystem");
+  // Location: a web view's own navigator.geolocation asks "localhost would like to use your location" again on every
+  // launch. The native plugin uses the iPhone's app permission, which iOS asks for once and remembers.
+  const GEO = nativePlugin("Geolocation");
+  if (GEO) {
+    const nativeGetPosition = (onOk, onErr, options) => {
+      const o = options || {};
+      GEO.getCurrentPosition({
+        enableHighAccuracy: !!o.enableHighAccuracy,
+        timeout: o.timeout || 10000,
+        maximumAge: o.maximumAge || 0,
+      }).then(
+        (pos) => onOk && onOk(pos),
+        (err) => {
+          console.warn("location failed", err && err.code, err && err.message);
+          if (onErr) onErr({ code: 2, message: (err && err.message) || "location failed" });
+        }
+      );
+    };
+    Object.defineProperty(navigator, "geolocation", {
+      configurable: true,
+      value: { getCurrentPosition: nativeGetPosition },
+    });
+  }
   const MSG_OFF = "الإشعارات مغلقة لتطبيق NoorPrayer. فعّلها من الإعدادات ← الإشعارات ← NoorPrayer.\n\nNotifications are off for NoorPrayer. Turn them on in Settings > Notifications > NoorPrayer.";
 
   const MSG_TEST = "سيصل إشعار الاختبار بعد 6 ثوانٍ من ضغط «موافق». اقفل الهاتف (الزر الجانبي) أو ارجع إلى الشاشة الرئيسية الآن، وتأكد أن وضع الصامت مغلق.\n\nThe test notification arrives 6 seconds after you tap OK. Lock the phone (side button) or go to the Home Screen now, and make sure Silent mode is off. iOS does not show notifications while the app is open on screen.";

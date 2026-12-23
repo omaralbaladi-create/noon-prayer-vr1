@@ -42,6 +42,8 @@ for f in "$APP"/Assets.xcassets/Splash.imageset/*.png; do cp art/Splash-2732.png
 PLIST="$APP/Info.plist"
 add() { /usr/libexec/PlistBuddy -c "Add :$1 $2 $3" "$PLIST" 2>/dev/null || /usr/libexec/PlistBuddy -c "Set :$1 $3" "$PLIST"; }
 add NSLocationWhenInUseUsageDescription string "NoorPrayer uses your location to calculate accurate prayer times and the Qibla direction."
+# The location plugin's library mentions "always" access, so Apple wants this text too. The app never asks for it.
+add NSLocationAlwaysAndWhenInUseUsageDescription string "NoorPrayer uses your location to calculate accurate prayer times and the Qibla direction."
 add NSMotionUsageDescription string "NoorPrayer uses the compass to show the Qibla direction."
 add ITSAppUsesNonExemptEncryption bool false
 # Quran recitation keeps playing when the screen is locked.
