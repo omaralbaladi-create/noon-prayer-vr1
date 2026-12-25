@@ -644,6 +644,11 @@
     });
 
     window.DOM.on("notif-permission-btn", "click", requestNotificationPermission);
+    // The two alert labels at the top lead to the switches they talk about.
+    ["notif-badge", "audio-badge"].forEach((id) => window.DOM.on(id, "click", () => {
+      window.DOM.openModal("settings-modal");
+      document.querySelector(".check-row:has(#notif-enabled)")?.scrollIntoView({ block: "center" });
+    }));
     window.DOM.on("test-alert-btn", "click", () => window.Alerts?.test?.());
     window.addEventListener("alerts-changed", renderBadges);
     window.addEventListener("push-changed", renderPushStatus);
@@ -1352,6 +1357,8 @@
 
   function requestNotificationPermission() {
     if (window.Native?.isNative?.()) {
+      // iPhone: after a "no" iOS never asks again, so go to the iPhone's Settings instead of doing nothing.
+      if (window.Native.permissions().state === "denied" && window.Native.openNotificationSettings()) return;
       window.Native.requestPermissions();
       return;
     }
@@ -1464,7 +1471,13 @@
       }[window.Native.status()];
       if (el) el.textContent = key ? t(key) : "";
       window.DOM.hide("test-push-btn");
-      window.DOM.setText("notif-permission-btn", t("nativePermBtn"));
+      const { state } = window.Native.permissions(); // iPhone only
+      const permBtn = window.DOM.qs("notif-permission-btn");
+      if (permBtn) {
+        permBtn.textContent = t({ granted: "nativePermGranted", denied: "nativePermDenied" }[state] || "nativePermBtn");
+        permBtn.disabled = state === "granted";
+        permBtn.className = state === "denied" ? "btn-primary" : "btn-secondary";
+      }
       return;
     }
 

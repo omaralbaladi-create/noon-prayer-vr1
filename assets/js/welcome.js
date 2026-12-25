@@ -35,6 +35,7 @@
       none: "بدون تنبيهات",
       noneSub: "سأفتح التطبيق بنفسي",
       denied: "الإشعارات مغلقة من إعدادات الهاتف. لتصلك التنبيهات افتح: الإعدادات ← الإشعارات ← NoorPrayer، ثم فعّل «السماح بالإشعارات».",
+      openSettings: "فتح إعدادات الهاتف",
       readyTitle: "كل شيء جاهز",
       nextPrayer: "الصلاة القادمة",
       city: "المدينة",
@@ -75,6 +76,7 @@
       none: "No alerts",
       noneSub: "I will open the app myself",
       denied: "Notifications are off in your phone's settings. To get alerts, open Settings > Notifications > NoorPrayer and turn on Allow Notifications.",
+      openSettings: "Open phone Settings",
       readyTitle: "You are all set",
       nextPrayer: "Next prayer",
       city: "City",
@@ -369,6 +371,8 @@
   async function confirmAlerts() {
     if (busy) return;
     if (blocked) {
+      // They may have just turned notifications on in Settings.
+      blocked = window.Native.permissions().notifications === false;
       next();
       return;
     }
@@ -409,6 +413,10 @@
     }
     const ok = button("btn-primary", x.next, confirmAlerts, "wl-next");
     ok.disabled = busy;
+    if (blocked && isIOS()) {
+      foot.append(button("btn-primary", x.openSettings, () => window.Native.openNotificationSettings(), "wl-settings"));
+      ok.className = "btn-secondary wl-wide";
+    }
     foot.append(ok);
   }
 

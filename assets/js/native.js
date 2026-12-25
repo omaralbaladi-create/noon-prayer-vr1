@@ -111,6 +111,13 @@
     return isNative() ? bridge().requestPermissions() : undefined;
   }
 
+  // iPhone only: the notification page of this app in the iPhone's Settings.
+  function openNotificationSettings() {
+    if (!bridge()?.openNotificationSettings) return false;
+    bridge().openNotificationSettings();
+    return true;
+  }
+
   // Plays/shows one alert right now so the sound and notification can be checked.
   function test() {
     if (!isNative()) return false;
@@ -176,5 +183,5 @@
     syncNow();
   }
 
-  window.Native = { isNative, start, syncNow, scheduleSync, requestPermissions, permissions, test, status, privacyOptionsRequired, showPrivacyOptions };
+  window.Native = { isNative, start, syncNow, scheduleSync, requestPermissions, openNotificationSettings, permissions, test, status, privacyOptionsRequired, showPrivacyOptions };
 })();

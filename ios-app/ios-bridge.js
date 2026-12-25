@@ -120,6 +120,7 @@
   const MAX_PENDING = 60;
   const TEST_ID = 999999; // the Test button's notification; the schedule refresh must not cancel it
   let notificationsGranted = false;
+  let permissionState = ""; // "granted", "denied" or "prompt" (not asked yet); empty until iOS has answered
   let queue = Promise.resolve();
 
   function emit(name) {
@@ -129,6 +130,7 @@
   function refreshPermissions() {
     return LN.checkPermissions()
       .then((p) => {
+        permissionState = p.display;
         notificationsGranted = p.display === "granted";
       })
       .catch(() => {})
@@ -140,6 +142,7 @@
     return LN.checkPermissions()
       .then((p) => (p.display === "prompt" || p.display === "prompt-with-rationale" ? LN.requestPermissions() : p))
       .then((p) => {
+        permissionState = p.display;
         notificationsGranted = p.display === "granted";
         emit("native-permissions");
         return notificationsGranted;
@@ -169,6 +172,10 @@
       });
   }
 
+  function openNotificationSettings() {
+    if (WG) WG.openNotificationSettings().catch((err) => console.warn("settings not opened", err && err.message ? err.message : err));
+  }
+
   window.NoorNative = {
     // Returns right away with the number that will be scheduled; the work finishes in the background.
     schedule(json) {
@@ -186,12 +193,15 @@
     },
 
     permissions() {
-      return JSON.stringify({ notifications: notificationsGranted });
+      return JSON.stringify({ notifications: notificationsGranted, state: permissionState });
     },
 
     requestPermissions() {
       return ensurePermission().catch(() => refreshPermissions().then(() => notificationsGranted));
     },
+
+    // iOS asks only once; after a "no" the switch is in the iPhone's Settings.
+    openNotificationSettings,
 
     // Fires one alert 6 seconds after the user taps OK, so the phone can be locked first (iOS stays silent while the app is open).
     test(json) {
@@ -202,7 +212,7 @@
       ensurePermission()
         .then((granted) => {
           if (!granted) {
-            alert(MSG_OFF);
+            if (confirm(MSG_OFF)) openNotificationSettings();
             return null;
           }
           alert(MSG_TEST);

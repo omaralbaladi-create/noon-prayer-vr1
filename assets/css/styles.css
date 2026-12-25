@@ -1272,3 +1272,9 @@ input, textarea, select, [contenteditable="true"] { -webkit-user-select: text; u
 .wl-foot button { min-height: 52px; font-size: 1.05rem; }
 .wl-wide { width: 100%; }
 .wl button:disabled { opacity: 0.55; }
+
+/* Tappable labels and easier switches in Settings */
+button.mini-badge { font-family: inherit; cursor: pointer; text-align: start; }
+.check-row { min-height: 40px; }
+.check-row label { flex: 1; padding: 9px 0; margin: 0; cursor: pointer; }
+.check-row input[type="checkbox"] { width: 22px; height: 22px; }

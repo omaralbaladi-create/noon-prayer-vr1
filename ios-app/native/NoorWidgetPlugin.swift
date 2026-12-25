@@ -1,4 +1,5 @@
 import Foundation
+import UIKit
 import Capacitor
 import WidgetKit
 
@@ -9,10 +10,28 @@ public class NoorWidgetPlugin: CAPPlugin, CAPBridgedPlugin {
     public let identifier = "NoorWidgetPlugin"
     public let jsName = "NoorWidget"
     public let pluginMethods: [CAPPluginMethod] = [
-        CAPPluginMethod(name: "setData", returnType: CAPPluginReturnPromise)
+        CAPPluginMethod(name: "setData", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "openNotificationSettings", returnType: CAPPluginReturnPromise)
     ]
 
     static let appGroup = "group.com.ageandcalculate.noorprayer"
+
+    // iOS asks "Allow notifications?" only once. After a "no", only the iPhone's Settings can turn them on, so open that page.
+    @objc func openNotificationSettings(_ call: CAPPluginCall) {
+        DispatchQueue.main.async {
+            var address = UIApplication.openSettingsURLString
+            if #available(iOS 16.0, *) {
+                address = UIApplication.openNotificationSettingsURLString
+            }
+            guard let url = URL(string: address) else {
+                call.reject("settings page is not available")
+                return
+            }
+            UIApplication.shared.open(url, options: [:]) { opened in
+                call.resolve(["opened": opened])
+            }
+        }
+    }
 
     @objc func setData(_ call: CAPPluginCall) {
         guard let json = call.getString("json") else {
