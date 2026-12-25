@@ -918,12 +918,40 @@
     return null;
   }
 
+  // Stores a GPS fix. The times only need the position; the name is just a label.
   function applyGps(pos) {
-    window.APP_STATE.location.lat = pos.coords.latitude;
-    window.APP_STATE.location.lng = pos.coords.longitude;
-    const near = nearestPresetName(pos.coords.latitude, pos.coords.longitude);
-    window.APP_STATE.location.cityName = near ? `${near} (GPS)` : t("gpsLocation");
+    const loc = window.APP_STATE.location;
+    const { latitude: lat, longitude: lng } = pos.coords;
+    loc.lat = lat;
+    loc.lng = lng;
+
+    const lookup = window.Native?.cityName?.(lat, lng);
+    if (!lookup) {
+      const near = nearestPresetName(lat, lng);
+      loc.cityName = near ? `${near} (GPS)` : t("gpsLocation");
+      persistAndRender();
+      return;
+    }
+
+    // iPhone: keep the last looked-up name while still in the same place, so the label does not flicker on every launch.
+    const known = loc.town;
+    const same = known && known.lang === lang() && Math.abs(known.lat - lat) < 0.02 && Math.abs(known.lng - lng) < 0.02;
+    loc.cityName = same ? `${known.name} (GPS)` : t("gpsLocation");
     persistAndRender();
+
+    const askedIn = lang();
+    lookup.then((name) => {
+      if (loc !== window.APP_STATE.location || loc.mode !== "auto" || loc.lat !== lat || loc.lng !== lng) return;
+      if (name) {
+        loc.town = { name, lat, lng, lang: askedIn };
+        loc.cityName = `${name} (GPS)`;
+      } else if (!same) {
+        const near = nearestPresetName(lat, lng);
+        if (near) loc.cityName = `${near} (GPS)`;
+      }
+      persistAndRender();
+      window.Welcome?.refresh?.();
+    });
   }
 
   // The times shown may be for another city: say which one, and let a tap open the location settings.
@@ -962,17 +990,13 @@
         if (window.APP_STATE.location.mode !== "auto") return;
 
         hideApiBanner();
-        window.APP_STATE.location.lat = pos.coords.latitude;
-        window.APP_STATE.location.lng = pos.coords.longitude;
+        applyGps(pos);
 
-        const near = nearestPresetName(pos.coords.latitude, pos.coords.longitude);
-        window.APP_STATE.location.cityName = near ? `${near} (GPS)` : t("gpsLocation");
-
-        if (window.APP_STATE.location.lookupCity) {
+        // The optional OpenStreetMap lookup; the iPhone app asks Apple instead (in applyGps).
+        if (window.APP_STATE.location.lookupCity && !window.NoorNative?.cityName) {
           await reverseLookupCurrentLocation();
+          persistAndRender();
         }
-
-        persistAndRender();
       },
       showLocationOff,
       { enableHighAccuracy: false, timeout: 10000, maximumAge: 10 * 60 * 1000 }
@@ -1054,6 +1078,13 @@
     window.DOM.setText("location-label", `${safeName} • ${latText}, ${lngText}`);
   }
 
+  // iPhone only: what is switched off in the iPhone's Settings and stops the alerts the user asked for.
+  function alertPartsOff() {
+    const n = window.APP_STATE.settings.notifications;
+    if (!window.Native?.isNative?.() || (!n.enabled && !n.audioEnabled)) return [];
+    return (window.Native.permissions().off || []).filter((k) => k !== "sounds" || n.audioEnabled);
+  }
+
   function renderBadges() {
     window.DOM.setText("version-badge", `v${window.APP_CONFIG.version}`);
     window.DOM.setText("install-badge", t("installReady"));
@@ -1073,7 +1104,7 @@
       "needs-permission": "notificationsNeedsPermission",
       unsupported: "notificationsUnsupported"
     }[notifState] || "notificationsOff";
-    window.DOM.setText("notif-badge", t(notifKey));
+    window.DOM.setText("notif-badge", t(notifState === "on" && alertPartsOff().length ? "notificationsLimited" : notifKey));
     window.DOM.setText(
       "audio-badge",
       window.APP_STATE.settings.notifications.audioEnabled ? t("adhanAudioOn") : t("adhanAudioOff")
@@ -1358,7 +1389,8 @@
   function requestNotificationPermission() {
     if (window.Native?.isNative?.()) {
       // iPhone: after a "no" iOS never asks again, so go to the iPhone's Settings instead of doing nothing.
-      if (window.Native.permissions().state === "denied" && window.Native.openNotificationSettings()) return;
+      // Already allowed: the button is the shortcut to banners, sounds and the Lock Screen switch.
+      if (["denied", "granted"].includes(window.Native.permissions().state) && window.Native.openNotificationSettings()) return;
       window.Native.requestPermissions();
       return;
     }
@@ -1469,14 +1501,17 @@
         "needs-battery": "nativeNeedsBattery",
         on: "nativeOn"
       }[window.Native.status()];
-      if (el) el.textContent = key ? t(key) : "";
+      const off = alertPartsOff();
+      if (el) {
+        el.textContent = off.length ? `${t("alertsPartlyOff")} ${off.map((k) => t(`alertPart_${k}`)).join(lang() === "ar" ? "، " : ", ")}. ${t("alertsPartlyOffFix")}` : key ? t(key) : "";
+        el.classList.toggle("alert-warning", off.length > 0);
+      }
       window.DOM.hide("test-push-btn");
       const { state } = window.Native.permissions(); // iPhone only
       const permBtn = window.DOM.qs("notif-permission-btn");
       if (permBtn) {
         permBtn.textContent = t({ granted: "nativePermGranted", denied: "nativePermDenied" }[state] || "nativePermBtn");
-        permBtn.disabled = state === "granted";
-        permBtn.className = state === "denied" ? "btn-primary" : "btn-secondary";
+        permBtn.className = state === "denied" || off.length ? "btn-primary" : "btn-secondary";
       }
       return;
     }

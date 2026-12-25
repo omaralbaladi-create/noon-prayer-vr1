@@ -491,5 +491,10 @@
     draw();
   }
 
-  window.Welcome = { plan, start, whenDone, methodForZone };
+  // The town's name arrives a moment after the position; repaint the last screen if it is showing.
+  function refresh() {
+    if (root && steps[index] === "ready") draw();
+  }
+
+  window.Welcome = { plan, start, whenDone, refresh, methodForZone };
 })();

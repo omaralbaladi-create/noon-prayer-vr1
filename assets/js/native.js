@@ -118,6 +118,11 @@
     return true;
   }
 
+  // iPhone only: the town for a position ("" when unknown); null where the app cannot look it up.
+  function cityName(lat, lng) {
+    return bridge()?.cityName ? bridge().cityName(lat, lng, lang()) : null;
+  }
+
   // Plays/shows one alert right now so the sound and notification can be checked.
   function test() {
     if (!isNative()) return false;
@@ -183,5 +188,5 @@
     syncNow();
   }
 
-  window.Native = { isNative, start, syncNow, scheduleSync, requestPermissions, openNotificationSettings, permissions, test, status, privacyOptionsRequired, showPrivacyOptions };
+  window.Native = { isNative, start, syncNow, scheduleSync, requestPermissions, openNotificationSettings, cityName, permissions, test, status, privacyOptionsRequired, showPrivacyOptions };
 })();

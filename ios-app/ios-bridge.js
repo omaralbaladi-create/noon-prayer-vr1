@@ -127,6 +127,19 @@
     window.dispatchEvent(new Event(name));
   }
 
+  // Parts switched off for NoorPrayer in the iPhone's Settings although notifications are allowed.
+  let partsOff = [];
+  function refreshParts() {
+    partsOff = notificationsGranted ? partsOff : [];
+    if (!WG || !notificationsGranted) return Promise.resolve();
+    return WG.notificationStatus()
+      .then((s) => {
+        partsOff = ["banners", "sounds", "lockScreen"].filter((k) => s[k] === false);
+        if (s.summary === true) partsOff.push("summary");
+      })
+      .catch(() => {});
+  }
+
   function refreshPermissions() {
     return LN.checkPermissions()
       .then((p) => {
@@ -134,6 +147,7 @@
         notificationsGranted = p.display === "granted";
       })
       .catch(() => {})
+      .then(refreshParts)
       .then(() => emit("native-permissions"));
   }
 
@@ -193,7 +207,15 @@
     },
 
     permissions() {
-      return JSON.stringify({ notifications: notificationsGranted, state: permissionState });
+      return JSON.stringify({ notifications: notificationsGranted, state: permissionState, off: partsOff });
+    },
+
+    // Resolves to the town's name, or "" when it is not known.
+    cityName(lat, lng, lang) {
+      if (!WG) return Promise.resolve("");
+      return WG.cityName({ lat, lng, lang })
+        .then((r) => (r && r.name) || "")
+        .catch(() => "");
     },
 
     requestPermissions() {
