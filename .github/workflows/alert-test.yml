@@ -1,0 +1,44 @@
+name: alert test
+on:
+  push:
+    branches: [verify/alert-test]
+permissions:
+  contents: read
+jobs:
+  t:
+    runs-on: macos-26
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: "22" }
+      - run: ADMOB_TEST=1 ios-app/prepare.sh
+      - name: add UI test and debug line
+        run: |
+          cp ios-app/uitest/debug.js ios-app/ios/App/App/public/debug.js
+          perl -pi -e 's#</body>#<script src="./debug.js"></script></body>#' ios-app/ios/App/App/public/index.html
+          grep -c debug.js ios-app/ios/App/App/public/index.html
+          mkdir -p ios-app/ios/App/AlertTests && cp ios-app/uitest/AlertTests.swift ios-app/ios/App/AlertTests/
+          cd ios-app/ios/App && ruby -e '
+            require "xcodeproj"
+            p = Xcodeproj::Project.open("App.xcodeproj"); a = p.targets.find { |t| t.name == "App" }
+            t = p.new_target(:ui_test_bundle, "AlertTests", :ios, "16.0", p.products_group, :swift)
+            g = p.main_group.new_group("AlertTests", "AlertTests"); t.add_file_references([g.new_file("AlertTests.swift")])
+            t.add_dependency(a)
+            t.build_configurations.each { |c| s = c.build_settings; s["PRODUCT_BUNDLE_IDENTIFIER"]="com.ageandcalculate.noorprayer.uitests"; s["GENERATE_INFOPLIST_FILE"]="YES"; s["SWIFT_VERSION"]="5.0"; s["TEST_TARGET_NAME"]="App"; s["PRODUCT_NAME"]="$(TARGET_NAME)" }
+            p.save
+            s = Xcodeproj::XCScheme.new; s.add_build_target(a); s.add_test_target(t); s.set_launch_target(a); s.save_as("App.xcodeproj", "AlertTests", true)'
+      - name: run
+        working-directory: ios-app/ios/App
+        run: |
+          UD=$(xcrun simctl list devices available -j | python3 -c 'import json,sys;d=json.load(sys.stdin)["devices"];print([x["udid"] for k in sorted(d) if "iOS" in k for x in d[k] if x["name"].startswith("iPhone")][-1])')
+          xcrun simctl list devices | grep "$UD"; xcrun simctl boot "$UD"; xcrun simctl bootstatus "$UD" -b | tail -1
+          xcrun simctl location "$UD" set 26.2172,50.1971
+          set +e
+          xcodebuild test -project App.xcodeproj -scheme AlertTests -destination "id=$UD" -derivedDataPath build -resultBundlePath r.xcresult CODE_SIGN_IDENTITY="-" CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM="" > t.log 2>&1
+          grep -E "NOORTEST|error:|TEST |failed" t.log | cut -c1-1200
+          tail -5 t.log
+          xcrun xcresulttool export attachments --path r.xcresult --output-path shots
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: shots, path: ios-app/ios/App/shots }
