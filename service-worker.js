@@ -34,6 +34,7 @@ const CORE_ASSETS = [
   "./assets/fonts/amiri-latin-400-normal.woff2",
   "./assets/fonts/amiri-latin-700-normal.woff2",
   "./assets/data/quran/meta.json",
+  "./assets/js/welcome.js",
   "./assets/js/app.js",
   "./assets/data/azkar.js",
   "./assets/icons/icon-512.png",

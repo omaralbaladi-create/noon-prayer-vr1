@@ -121,6 +121,7 @@
       Qatar: "قطر",
       Kuwait: "الكويت",
       Singapore: "سنغافورة",
+      Malaysia: "ماليزيا (جاكيم)",
       Turkey: "تركيا",
       Custom: "مخصص"
     },
@@ -136,6 +137,7 @@
       Qatar: "Qatar",
       Kuwait: "Kuwait",
       Singapore: "Singapore",
+      Malaysia: "Malaysia (JAKIM)",
       Turkey: "Turkey",
       Custom: "Custom"
     }
@@ -153,6 +155,8 @@
     Qatar: { fajr: 18, isha: "90 min", maghrib: "sunset", midnight: "Standard" },
     Kuwait: { fajr: 18, isha: 17.5, maghrib: "sunset", midnight: "Standard" },
     Singapore: { fajr: 20, isha: 18, maghrib: "sunset", midnight: "Standard", adjust: { dhuhr: 1 }, roundUp: true },
+    // Malaysia uses 18 degrees for Fajr since 2019 (20 before).
+    Malaysia: { fajr: 18, isha: 18, maghrib: "sunset", midnight: "Standard", adjust: { dhuhr: 1 }, roundUp: true },
     Turkey: { fajr: 18, isha: 17, maghrib: "sunset", midnight: "Standard", adjust: { sunrise: -7, dhuhr: 5, asr: 4, maghrib: 7 } },
     Custom: { fajr: 18, isha: 17, maghrib: "sunset", midnight: "Standard" }
   };
@@ -788,6 +792,13 @@
     paintCountdown(now, upcoming);
   }
 
+  // e.g. "Isha 5:53 PM", for the end of the welcome.
+  function getNextPrayer() {
+    const now = new Date();
+    const upcoming = getUpcomingPrayer(now, buildPrayerTimes(now));
+    return upcoming.time ? `${prayerLabel(upcoming.key)} ${formatTime(upcoming.time)}` : "";
+  }
+
   function renderTodayPrayerList() {
     tickPrayer(true);
 
@@ -942,6 +953,8 @@
     METHODS,
     prayerNames,
     prayerLabel,
+    getCalcMethodLabel,
+    getNextPrayer,
     buildPrayerTimes,
     renderTodayPrayerList,
     renderMonthTable,

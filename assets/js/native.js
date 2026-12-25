@@ -107,7 +107,8 @@
   }
 
   function requestPermissions() {
-    if (isNative()) bridge().requestPermissions();
+    // iPhone: resolves to true/false with the user's answer. Android returns nothing and reports by event.
+    return isNative() ? bridge().requestPermissions() : undefined;
   }
 
   // Plays/shows one alert right now so the sound and notification can be checked.

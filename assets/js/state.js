@@ -106,6 +106,11 @@
         fontScale: 1
       },
 
+      // First-open welcome: "new", "done", or "" for people who used the app before it existed.
+      onboarding: {
+        status: ""
+      },
+
       cityData: {
         favorites: [],
         recent: []

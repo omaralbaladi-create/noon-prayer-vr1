@@ -38,6 +38,7 @@
   function showApiBanner(message) {
     const banner = window.DOM.qs("api-banner");
     if (!banner) return;
+    banner.onclick = null;
     banner.textContent = message;
     banner.classList.remove("hidden");
   }
@@ -254,6 +255,7 @@
     const firstRun = isFirstRun();
 
     window.StorageAPI.loadState();
+    const welcomeSteps = window.Welcome?.plan(firstRun) || [];
 
     if (firstRun) {
       // Nobody has chosen a location yet: ask GPS instead of silently assuming Riyadh.
@@ -279,7 +281,8 @@
     handleOnlineStatus();
 
     // Honour "Automatic (GPS)" on every launch, not only when the setting is toggled.
-    if (window.APP_STATE.location.mode === "auto") {
+    // (In the welcome, the location screen asks for it.)
+    if (window.APP_STATE.location.mode === "auto" && !welcomeSteps.includes("location")) {
       detectLocation();
     }
 
@@ -288,6 +291,7 @@
     window.Native?.start?.();
     window.Gold?.start?.();
     startDayRolloverWatcher();
+    window.Welcome?.start(welcomeSteps, { render: persistAndRender, applyGps });
   }
 
   function ensureDailyReset() {
@@ -909,6 +913,29 @@
     return null;
   }
 
+  function applyGps(pos) {
+    window.APP_STATE.location.lat = pos.coords.latitude;
+    window.APP_STATE.location.lng = pos.coords.longitude;
+    const near = nearestPresetName(pos.coords.latitude, pos.coords.longitude);
+    window.APP_STATE.location.cityName = near ? `${near} (GPS)` : t("gpsLocation");
+    persistAndRender();
+  }
+
+  // The times shown may be for another city: say which one, and let a tap open the location settings.
+  function showLocationOff() {
+    const city = window.APP_STATE.location.cityName;
+    showApiBanner(lang() === "ar"
+      ? `تعذر تحديد موقعك. المواقيت المعروضة لمدينة: ${city}. اضغط هنا لاختيار مدينتك.`
+      : `We could not get your location. These times are for ${city}. Tap here to choose your city.`);
+    const banner = window.DOM.qs("api-banner");
+    if (!banner) return;
+    banner.onclick = () => {
+      banner.onclick = null;
+      window.DOM.openModal("settings-modal");
+      window.DOM.qs("loc-mode")?.scrollIntoView({ block: "center" });
+    };
+  }
+
   function detectLocation() {
     if (!navigator.geolocation) {
       showApiBanner(lang() === "ar"
@@ -942,11 +969,7 @@
 
         persistAndRender();
       },
-      () => {
-        showApiBanner(lang() === "ar"
-          ? "تعذر الوصول إلى GPS، تم الاحتفاظ بالموقع الحالي."
-          : "Unable to access GPS. Current location was kept.");
-      },
+      showLocationOff,
       { enableHighAccuracy: false, timeout: 10000, maximumAge: 10 * 60 * 1000 }
     );
   }

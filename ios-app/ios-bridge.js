@@ -190,7 +190,7 @@
     },
 
     requestPermissions() {
-      ensurePermission().catch(refreshPermissions);
+      return ensurePermission().catch(() => refreshPermissions().then(() => notificationsGranted));
     },
 
     // Fires one alert 6 seconds after the user taps OK, so the phone can be locked first (iOS stays silent while the app is open).
@@ -325,16 +325,27 @@
   if (noteEl && typeof MutationObserver === "function") new MutationObserver(patchNote).observe(noteEl, { childList: true, characterData: true, subtree: true });
   patchNote();
 
-  // Ask for notification permission on first launch (iOS shows its prompt only once).
-  // Ads start after that prompt is answered, so two system prompts never appear at once.
-  ensurePermission()
-    .catch(refreshPermissions)
-    .then(() => setTimeout(startAds, 800));
+  // Apple's notification question belongs to the welcome (assets/js/welcome.js) or the alert switches, not to launch.
+  // Ads, with their own consent and tracking questions, wait until the welcome is finished.
+  let adsAllowed = false;
+  refreshPermissions();
+  document.addEventListener("DOMContentLoaded", () => {
+    const go = (delay) => setTimeout(() => {
+      adsAllowed = true;
+      startAds();
+    }, delay);
+    // DOMContentLoaded also runs the app's own init, which starts the welcome; look one tick later.
+    setTimeout(() => {
+      const inWelcome = !!document.getElementById("welcome");
+      if (window.Welcome) window.Welcome.whenDone(() => go(inWelcome ? 4000 : 800));
+      else go(800);
+    }, 0);
+  });
   // Coming back from Settings after granting permission.
   document.addEventListener("visibilitychange", () => {
     if (!document.hidden) {
       refreshPermissions();
-      if (!adsStarted) startAds(); // e.g. the first try failed because the phone was offline
+      if (adsAllowed && !adsStarted) startAds(); // e.g. the first try failed because the phone was offline
     }
   });
 })();
