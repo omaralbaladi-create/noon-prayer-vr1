@@ -766,9 +766,12 @@ th {
   position: fixed;
   z-index: 50;
   inset-inline: 12px;
-  top: 50%;
+  /* Centred in the free area: below the status bar, above the home bar and the ad banner (--ad-h, iPhone app). */
+  --free-top: env(safe-area-inset-top, 0px);
+  --free-bottom: calc(env(safe-area-inset-bottom, 0px) + var(--ad-h, 0px));
+  top: calc(50% + (var(--free-top) - var(--free-bottom)) / 2);
   transform: translateY(-50%);
-  max-height: 86vh;
+  max-height: min(86vh, calc(100vh - var(--free-top) - var(--free-bottom) - 24px));
   overflow: auto;
 }
 
