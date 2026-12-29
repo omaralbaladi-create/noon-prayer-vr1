@@ -1070,7 +1070,7 @@ body.qr-open { overflow: hidden; }
 .qr-body::-webkit-scrollbar { display: none; }
 /* Pages: the surah flows into screen-size columns, right to left (see "Pages" in quran.js) */
 .qr-flow { position: absolute; top: 12px; column-fill: auto; }
-.qr-flow .qr-audio, .qr-flow .qr-finish, .qr-flow .qmark, .qr-flow .qr-bismillah { break-inside: avoid; }
+.qr-flow .qr-finish, .qr-flow .qmark, .qr-flow .qr-bismillah { break-inside: avoid; }
 .qr-flow .qmark, .qr-flow .qr-bismillah { break-after: avoid; }
 .qr-slot { position: absolute; top: 0; height: 100%; pointer-events: none; scroll-snap-align: start; scroll-snap-stop: always; }
 .qr-slot-surah { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; color: var(--text-muted); }
@@ -1139,10 +1139,12 @@ body[data-theme="midnight"] #main-nav-tabs .tab-btn.tab-featured:not(.active) {
 }
 
 /* Quran audio */
-.qr-audio { background: var(--bg-soft); border: 1px solid var(--border); border-radius: 16px; padding: 12px; margin-bottom: 18px; }
-.qr-audio-row { display: grid; grid-template-columns: 1fr; gap: 8px; margin: 10px 0; }
+.qr-audio { margin-bottom: 14px; text-align: center; }
+.qr-audio-row { display: flex; gap: 8px; }
+.qr-audio-row > * { flex: 1 1 0; min-width: 0; width: auto; }
+.qr-audio-row button { padding-inline: 8px; font-size: 0.88rem; }
+.qr-audio-row button:disabled { opacity: 0.5; }
 .qr-audio-note { font-size: 0.8rem; margin: 6px 0 0; }
-.qr-dl { margin-top: 8px; display: grid; gap: 6px; }
 .qr-listen { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 14px; }
 .qr-listen-title { margin: 14px 0 8px; }
 .qv.playing { background: rgba(15, 157, 118, 0.18); box-shadow: 0 0 0 4px rgba(15, 157, 118, 0.18); }

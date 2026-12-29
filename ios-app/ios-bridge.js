@@ -276,7 +276,7 @@
     document.documentElement.style.setProperty("--ad-h", (adsSuspended ? 0 : adHeight) + "px");
   }
 
-  // The Quran reader asks for no ad while it is open (no ad may sit next to the Quran text).
+  // The Quran and Azkar screens ask for no ad while they are open (see watchReaderForAds in quran.js).
   window.NoorAds = {
     suspend() {
       adsSuspended = true;
@@ -287,11 +287,13 @@
       adsSuspended = false;
       document.documentElement.style.setProperty("--ad-h", adHeight + "px");
       if (AD && adsStarted) AD.resumeBanner().catch(() => {});
+      else if (adsAllowed) setTimeout(startAds, 800); // it was held back on the Quran or Azkar screen
     },
   };
 
   async function startAds() {
-    if (!AD || adsRunning) return;
+    // Nothing about ads (consent, tracking question, banner) may appear with the Quran or the Azkar: wait until the person leaves them.
+    if (!AD || adsRunning || adsStarted || adsSuspended) return;
     adsRunning = true;
     try {
       let info;
@@ -304,25 +306,27 @@
         if (!/code=4\b/.test(msg)) throw consentErr;
         info = { status: "UNKNOWN", isConsentFormAvailable: false, canRequestAds: true, privacyOptionsRequirementStatus: "NOT_REQUIRED", noForm: true };
       }
+      if (adsSuspended) return;
       if (info.isConsentFormAvailable && info.status === "REQUIRED") info = await AD.showConsentForm();
       privacyRequired = info.privacyOptionsRequirementStatus === "REQUIRED";
       window.dispatchEvent(new Event("native-ads"));
 
       // Apple's "Allow tracking?" prompt (asked once; the answer only changes how personalised the ads are).
       const att = await AD.trackingAuthorizationStatus();
+      if (adsSuspended) return;
       if (att && att.status === "notDetermined") await AD.requestTrackingAuthorization();
 
       if (!info.canRequestAds) return; // the user's consent choice says no ads yet
-      if (adsStarted) return;
-      adsStarted = true;
       await AD.initialize({});
+      if (adsSuspended) return;
+      adsStarted = true;
       if (!adListeners) {
         adListeners = true;
         AD.addListener("bannerAdSizeChanged", (size) => setAdHeight(size && size.height));
         AD.addListener("bannerAdFailedToLoad", () => setAdHeight(0));
       }
       await AD.showBanner({ adId: BANNER_ID, adSize: "ADAPTIVE_BANNER", position: "BOTTOM_CENTER", margin: 0, npa: !!info.noForm });
-      if (adsSuspended) AD.hideBanner().catch(() => {}); // the reader is open right now
+      if (adsSuspended) AD.hideBanner().catch(() => {}); // the Quran or Azkar is open right now
     } catch (err) {
       adsStarted = false;
       setAdHeight(0);

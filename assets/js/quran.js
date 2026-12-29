@@ -49,7 +49,6 @@
       searchMore: "عرض المزيد",
       searchGo: (s, a) => `اذهب إلى ${s} آية ${a}`,
       listen: "استمع",
-      listenFromStart: "استمع من بداية السورة",
       listenOne: "هذه الآية فقط",
       listenOn: "متابعة حتى أوقفها",
       pause: "إيقاف مؤقت",
@@ -59,7 +58,7 @@
       reciter: "القارئ",
       nowPlaying: (name, a) => `${name} • آية ${a}`,
       audioFail: "تعذر تشغيل الصوت. تحقق من الاتصال بالإنترنت.",
-      dlStart: (size) => `تحميل السورة للاستماع بدون إنترنت (${size})`,
+      dlStart: (size) => `تحميل السورة (${size})`,
       dlProgress: (n, total) => `جارٍ التحميل: ${n} / ${total}`,
       dlCancel: "إلغاء التحميل",
       dlDone: "السورة محمّلة وتعمل بدون إنترنت",
@@ -138,7 +137,6 @@
       searchMore: "Show more",
       searchGo: (s, a) => `Go to ${s} verse ${a}`,
       listen: "Listen",
-      listenFromStart: "Listen from the start of the surah",
       listenOne: "This verse only",
       listenOn: "Continue until I stop",
       pause: "Pause",
@@ -148,7 +146,7 @@
       reciter: "Reciter",
       nowPlaying: (name, a) => `${name} • verse ${a}`,
       audioFail: "Could not play the audio. Check your internet connection.",
-      dlStart: (size) => `Download this surah for offline listening (${size})`,
+      dlStart: (size) => `Download surah (${size})`,
       dlProgress: (n, total) => `Downloading: ${n} / ${total}`,
       dlCancel: "Cancel download",
       dlDone: "This surah is downloaded and works offline",
@@ -212,7 +210,7 @@
   let saveTimer = null;
   let scrollTimer = null;
   let layoutTimer = null;
-  let pageWatcher = null; // ResizeObserver: re-cuts the pages when the screen or the audio card changes size
+  let pageWatcher = null; // ResizeObserver: re-cuts the pages when the screen changes size
   let searchText = ""; // kept across re-renders so a refresh never wipes what the user typed
   let browseMode = "surah";
 
@@ -864,6 +862,15 @@
     const origin = flow.getBoundingClientRect().right;
     // A column spans [origin - (p-1)w - (w-gap), origin - (p-1)w]; the middle of a box tells which one it is in.
     const columnOf = (rect) => Math.max(1, Math.floor((origin + gap / 2 - (rect.left + rect.right) / 2) / w) + 1);
+    const countPages = () => columnOf(flow.lastElementChild.getBoundingClientRect());
+    // Al-Fatihah always stays on one page: the text gets a little smaller if the screen or the chosen size needs it.
+    flow.style.removeProperty("--qf");
+    if (reader.s === 1) {
+      for (let fit = 0.95; countPages() > 1 && fit > 0.4; fit -= 0.05) {
+        flow.style.setProperty("--qf", String(state().fontScale * fit));
+      }
+    }
+    reader.pages = countPages();
     reader.starts = [0];
     reader.ends = [0];
     flow.querySelectorAll(".qv").forEach((n) => {
@@ -871,7 +878,6 @@
       reader.starts.push(columnOf(rects[0]));
       reader.ends.push(columnOf(rects[rects.length - 1]));
     });
-    reader.pages = columnOf(flow.lastElementChild.getBoundingClientRect());
 
     body.querySelectorAll(".qr-slot").forEach((n) => n.remove());
     const last = first + reader.pages - 1 + (reader.s < 114 ? 1 : 0);
@@ -1028,8 +1034,6 @@
     body.innerHTML = "";
     const flow = el("div", "qr-flow");
     body.appendChild(flow);
-    renderAudioCard(flow, s);
-    flow.firstChild.setAttribute("dir", lang() === "ar" ? "rtl" : "ltr");
     const source = el("p", "qr-source", t("textSource"));
     source.setAttribute("dir", lang() === "ar" ? "rtl" : "ltr");
     flow.appendChild(source);
@@ -1078,7 +1082,6 @@
         layoutTimer = setTimeout(layoutPages, 60);
       });
       pageWatcher.observe(body);
-      pageWatcher.observe(flow.querySelector(".qr-audio"));
     }
   }
 
@@ -1159,6 +1162,7 @@
     listen.appendChild(one);
     listen.appendChild(on);
     sheet.appendChild(listen);
+    renderAudioOptions(sheet, s);
 
     sheet.appendChild(el("p", "center-strong", t("tafsir")));
     const tafsirBox = el("p", "qr-tafsir", t("tafsirLoading"));
@@ -1435,7 +1439,8 @@
   // Audio: streaming, auto-advance, optional offline copy (iPhone app)
   // ---------------------------------------------------------------
   const player = { el: null, s: 0, a: 0, playing: false, local: false, single: false };
-  let downloadJob = null; // { s, cancel }
+  let downloadJob = null; // { s, rec, done, total, cancel }
+  let showDownload = () => {}; // redraws the download part of the open verse panel
 
   function pad3(n) {
     return String(n).padStart(3, "0");
@@ -1470,7 +1475,7 @@
 
   function sizeLabel(s) {
     const mb = estimateMB(s);
-    return `\u2066≈ ${mb < 1 ? "<1" : Math.round(mb)} MB\u2069`; // isolated so Arabic text does not flip it to "(MB 28)"
+    return `\u2066${mb < 1 ? "<\u00A01" : `≈\u00A0${Math.round(mb)}`}\u00A0MB\u2069`; // isolated so Arabic text does not flip it to "(MB 28)"
   }
 
   async function sourceFor(s, a) {
@@ -1629,12 +1634,12 @@
   }
 
   // ----- offline copy (iPhone app only) -----
-  async function downloadSurah(s, onTick) {
+  async function downloadSurah(s) {
     const fs = fsPlugin();
     if (!fs) throw new Error("no filesystem");
     const rec = reciter();
     const total = META.surahs[s - 1].v;
-    const job = { s, cancel: false };
+    const job = { s, rec: rec.id, done: 0, total, cancel: false };
     downloadJob = job;
     let done = 0;
     let next = 1;
@@ -1647,7 +1652,8 @@
         try {
           await fs.downloadFile({ url: streamUrl(rec, s, a), path: localPath(rec, s, a), directory: "CACHE", recursive: true });
           done += 1;
-          onTick(done, total);
+          job.done = done;
+          showDownload();
         } catch (_) {
           failed = true;
         }
@@ -1675,11 +1681,9 @@
     window.StorageAPI?.saveState?.();
   }
 
-  // The "Listen" card at the top of the reader
-  function renderAudioCard(body, s) {
-    const card = el("div", "qr-audio");
-    card.appendChild(el("strong", null, t("audioTitle")));
-
+  // Reciter and offline copy of the surah, in the verse panel
+  function renderAudioOptions(sheet, s) {
+    const box = el("div", "qr-audio");
     const row = el("div", "qr-audio-row");
     const sel = el("select");
     sel.setAttribute("aria-label", t("reciter"));
@@ -1693,77 +1697,61 @@
       state().audio.reciter = sel.value;
       window.StorageAPI?.saveState?.();
       if (player.s) stopAudio();
-      refresh();
+      draw();
     };
     row.appendChild(sel);
-    const play = el("button", "btn-primary", `▶ ${t("listenFromStart")}`);
-    play.type = "button";
-    play.onclick = () => playVerse(s, 1);
-    row.appendChild(play);
-    card.appendChild(row);
+    box.appendChild(row);
+    const msg = el("p", "section-subtitle qr-audio-note");
+    box.appendChild(msg);
+    box.appendChild(el("p", "section-subtitle qr-audio-note", t("audioCredit")));
+    sheet.appendChild(box);
 
-    const dl = el("div", "qr-dl");
-    card.appendChild(dl);
-    const note = el("p", "section-subtitle qr-audio-note", fsPlugin() ? "" : t("dlNote"));
-    card.appendChild(note);
-    card.appendChild(el("p", "section-subtitle qr-audio-note", t("audioCredit")));
-
-    function refresh() {
-      dl.innerHTML = "";
+    let failed = false;
+    let btn = null;
+    const setButton = (cls, text, action) => {
+      if (btn) btn.remove();
+      btn = el("button", cls, text);
+      btn.type = "button";
+      btn.disabled = !action;
+      btn.onclick = action;
+      row.appendChild(btn);
+    };
+    function draw() {
+      if (!fsPlugin()) {
+        msg.textContent = t("dlNote");
+        return;
+      }
       const rec = reciter();
-      if (!fsPlugin()) return;
-      if (downloadJob && downloadJob.s === s) {
-        const prog = el("p", "section-subtitle", t("dlProgress")(0, META.surahs[s - 1].v));
-        prog.id = "qr-dl-progress";
-        const cancel = el("button", "btn-ghost", t("dlCancel"));
-        cancel.type = "button";
-        cancel.onclick = () => {
-          if (downloadJob) downloadJob.cancel = true;
-        };
-        dl.appendChild(prog);
-        dl.appendChild(cancel);
+      const job = downloadJob;
+      msg.textContent = failed ? t("dlFail") : "";
+      if (job && job.s === s && job.rec === rec.id) {
+        msg.textContent = t("dlProgress")(job.done, job.total);
+        setButton("btn-ghost", t("dlCancel"), () => {
+          job.cancel = true;
+        });
       } else if (isDownloaded(rec.id, s)) {
-        dl.appendChild(el("p", "section-subtitle", `✅ ${t("dlDone")}`));
-        const del = el("button", "btn-ghost", t("dlDelete"));
-        del.type = "button";
-        del.onclick = async () => {
+        msg.textContent = `✅ ${t("dlDone")}`;
+        setButton("btn-ghost", t("dlDelete"), async () => {
           await deleteDownload(s);
-          refresh();
-        };
-        dl.appendChild(del);
+          showDownload();
+        });
       } else {
-        const get = el("button", "btn-secondary", `⬇ ${t("dlStart")(sizeLabel(s))}`);
-        get.type = "button";
-        get.onclick = async () => {
-          dl.innerHTML = "";
-          const prog = el("p", "section-subtitle", t("dlProgress")(0, META.surahs[s - 1].v));
-          const cancel = el("button", "btn-ghost", t("dlCancel"));
-          cancel.type = "button";
-          cancel.onclick = () => {
-            if (downloadJob) downloadJob.cancel = true;
-          };
-          dl.appendChild(prog);
-          dl.appendChild(cancel);
+        // One download at a time: the button waits while another surah is being saved.
+        setButton("btn-secondary", `⬇ ${t("dlStart")(sizeLabel(s))}`, job ? null : async () => {
+          failed = false;
+          const run = downloadSurah(s);
+          showDownload();
           try {
-            await downloadSurah(s, (n, total) => {
-              prog.textContent = t("dlProgress")(n, total);
-            });
+            await run;
           } catch (_) {
-            dl.innerHTML = "";
-            dl.appendChild(el("p", "section-subtitle", t("dlFail")));
-            const retry = el("button", "btn-secondary", t("dlStart")(sizeLabel(s)));
-            retry.type = "button";
-            retry.onclick = refresh;
-            dl.appendChild(retry);
-            return;
+            failed = true;
           }
-          if (reader && reader.s === s) refresh();
-        };
-        dl.appendChild(get);
+          showDownload();
+        });
       }
     }
-    refresh();
-    body.appendChild(card);
+    showDownload = draw;
+    draw();
   }
 
   // ---------------------------------------------------------------
@@ -1884,19 +1872,24 @@
   }
   bindTab();
 
-  // No ad may appear next to the Quran text (QuranEnc's condition): hide the banner while the reader, search or verse panel is open.
+  // No ad may appear with the Quran (QuranEnc's condition) or the Azkar, which contain verses: the banner is hidden
+  // on both tabs and while the reader, search or verse panel is open. The other tabs may show it.
   function watchReaderForAds() {
     if (!window.MutationObserver || !document.body) return;
+    const tabs = ["tab-quran", "tab-azkar"].map(qs).filter(Boolean);
     let hidden = false;
-    new MutationObserver(() => {
-      const open = document.body.classList.contains("qr-open");
-      if (open === hidden) return;
-      hidden = open;
+    const check = () => {
+      const quiet = document.body.classList.contains("qr-open") || tabs.some((tab) => !tab.classList.contains("hidden"));
+      if (quiet === hidden) return;
+      hidden = quiet;
       try {
-        if (open) window.NoorAds?.suspend?.();
+        if (quiet) window.NoorAds?.suspend?.();
         else window.NoorAds?.resume?.();
       } catch (_) {}
-    }).observe(document.body, { attributes: true, attributeFilter: ["class"] });
+    };
+    const watcher = new MutationObserver(check);
+    [document.body, ...tabs].forEach((node) => watcher.observe(node, { attributes: true, attributeFilter: ["class"] }));
+    check();
   }
   watchReaderForAds();
 
