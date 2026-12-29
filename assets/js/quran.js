@@ -23,7 +23,7 @@
 
   // The Arabic text is QuranEnc's own, unchanged (assets/data/README.md). QuranEnc gives the Arabic text no version number,
   // so the date it was fetched is shown as its version.
-  const QURAN_TEXT_VERSION = "2026-12-22";
+  const QURAN_TEXT_VERSION = "2026-12-29";
   const STR = {
     ar: {
       title: "قراءة القرآن",
@@ -50,6 +50,8 @@
       searchGo: (s, a) => `اذهب إلى ${s} آية ${a}`,
       listen: "استمع",
       listenFromStart: "استمع من بداية السورة",
+      listenOne: "هذه الآية فقط",
+      listenOn: "متابعة حتى أوقفها",
       pause: "إيقاف مؤقت",
       resume: "متابعة",
       stopAudio: "إيقاف",
@@ -137,6 +139,8 @@
       searchGo: (s, a) => `Go to ${s} verse ${a}`,
       listen: "Listen",
       listenFromStart: "Listen from the start of the surah",
+      listenOne: "This verse only",
+      listenOn: "Continue until I stop",
       pause: "Pause",
       resume: "Resume",
       stopAudio: "Stop",
@@ -204,9 +208,11 @@
   let META = null;
   let OFFSETS = null; // OFFSETS[s - 1] = number of verses before surah s
   const cache = { quran: {}, tafsir: {} };
-  let reader = null; // { s, sheetAt } while the reader is open
+  let reader = null; // { s, sheetAt, pages, page, at, starts, ends } while the reader is open
   let saveTimer = null;
   let scrollTimer = null;
+  let layoutTimer = null;
+  let pageWatcher = null; // ResizeObserver: re-cuts the pages when the screen or the audio card changes size
   let searchText = ""; // kept across re-renders so a refresh never wipes what the user typed
   let browseMode = "surah";
 
@@ -756,8 +762,12 @@
     close.onclick = closeReader;
     minus.onclick = () => changeFont(-0.1);
     plus.onclick = () => changeFont(0.1);
-    body.addEventListener("scroll", onReaderScroll, { passive: true });
     document.addEventListener("keydown", (e) => {
+      const panelOpen = qs("qr-search") && !qs("qr-search").classList.contains("hidden");
+      if (reader && !panelOpen && !/^(SELECT|INPUT)$/.test(e.target.tagName || "")) {
+        if (e.key === "ArrowLeft") turnPage(1);
+        if (e.key === "ArrowRight") turnPage(-1);
+      }
       if (e.key === "Escape") {
         const panel = qs("qr-search");
         if (panel && !panel.classList.contains("hidden")) closeSearch();
@@ -776,6 +786,7 @@
     const q = state();
     q.fontScale = Math.min(1.8, Math.max(0.8, Math.round((q.fontScale + delta) * 10) / 10));
     applyFont();
+    layoutPages();
     window.StorageAPI?.saveState?.();
   }
 
@@ -828,61 +839,150 @@
     save();
   }
 
-  // The top bar slides away while reading downward and comes back as soon as you scroll up (or reach the top).
-  let lastScrollTop = 0;
-  let headQuietUntil = 0;
-
-  function toggleHead(show) {
-    const head = document.querySelector("#quran-reader .qr-head");
-    if (head) head.classList.toggle("qr-head-hide", !show);
+  // ---------------------------------------------------------------
+  // Pages. The surah is cut into screen-size columns that never scroll up or down. Column 1 is on the right and
+  // the next ones follow to its left, so dragging the finger to the right turns to the next page, as in a mushaf.
+  // Slots in the scroller: 0 = previous surah (not for surah 1), then the pages, then the next surah (not for 114).
+  // ---------------------------------------------------------------
+  function firstSlot() {
+    return reader.s > 1 ? 1 : 0; // the slot that holds page 1
   }
 
-  function trackHead(body) {
-    const st = body.scrollTop;
-    const delta = st - lastScrollTop;
-    if (Date.now() < headQuietUntil) {
-      lastScrollTop = st; // a jump we made ourselves (opening at a verse), not the person scrolling
-      return;
+  function cutPages() {
+    const body = qs("qr-body");
+    const flow = body && body.querySelector(".qr-flow");
+    if (!reader || !flow || !body.clientWidth || !body.clientHeight) return false;
+    const w = body.clientWidth;
+    const gap = 32;
+    const first = firstSlot();
+    flow.style.width = `${w - gap}px`;
+    flow.style.height = `${body.clientHeight - 16}px`;
+    flow.style.columnWidth = `${w - gap}px`;
+    flow.style.columnGap = `${gap}px`;
+    flow.style.right = `${first * w + gap / 2}px`;
+
+    const origin = flow.getBoundingClientRect().right;
+    // A column spans [origin - (p-1)w - (w-gap), origin - (p-1)w]; the middle of a box tells which one it is in.
+    const columnOf = (rect) => Math.max(1, Math.floor((origin + gap / 2 - (rect.left + rect.right) / 2) / w) + 1);
+    reader.starts = [0];
+    reader.ends = [0];
+    flow.querySelectorAll(".qv").forEach((n) => {
+      const rects = n.getClientRects();
+      reader.starts.push(columnOf(rects[0]));
+      reader.ends.push(columnOf(rects[rects.length - 1]));
+    });
+    reader.pages = columnOf(flow.lastElementChild.getBoundingClientRect());
+
+    body.querySelectorAll(".qr-slot").forEach((n) => n.remove());
+    const last = first + reader.pages - 1 + (reader.s < 114 ? 1 : 0);
+    for (let i = 0; i <= last; i += 1) {
+      const slot = el("div", "qr-slot");
+      slot.style.right = `${i * w}px`;
+      slot.style.width = `${w}px`;
+      const other = i < first ? reader.s - 1 : i >= first + reader.pages ? reader.s + 1 : 0;
+      if (other) {
+        slot.classList.add("qr-slot-surah");
+        slot.appendChild(el("span", null, other < reader.s ? t("prevSurah") : t("nextSurah")));
+        slot.appendChild(el("strong", null, surahName(other)));
+      }
+      body.appendChild(slot);
     }
-    if (st <= 24) {
-      toggleHead(true);
-      lastScrollTop = st;
-    } else if (delta > 10) {
-      toggleHead(false);
-      lastScrollTop = st;
-    } else if (delta < -10) {
-      toggleHead(true);
-      lastScrollTop = st;
+    return true;
+  }
+
+  // Cuts the pages again (text size, rotation, marks) and stays at the same verse.
+  function layoutPages() {
+    if (!cutPages()) return;
+    const { at, into, toEnd } = reader;
+    const page = toEnd ? reader.pages : (at ? reader.starts[at] : 1) + (into || 0);
+    goPage(Math.min(reader.pages, page), false);
+    Object.assign(reader, { at, into, toEnd }); // the same place however often the pages are cut
+  }
+
+  function goPage(page, smooth, quiet) {
+    const body = qs("qr-body");
+    if (!body || !reader || !reader.pages) return;
+    const slot = firstSlot() + page - 1;
+    const left = -slot * body.clientWidth;
+    // Turns made by the app itself (audio, re-layout) must not move the "last read" place.
+    if (smooth && !quiet) {
+      reader.quiet = false;
+      reader.userTurn = true;
+    } else if (Math.abs(body.scrollLeft - left) > 2 && !reader.userTurn) {
+      reader.quiet = true;
     }
+    if (page >= 1 && page <= reader.pages) showPageInfo(page);
+    const glide = smooth && document.visibilityState === "visible";
+    body.scrollTo({ left, behavior: glide ? "smooth" : "instant" });
+  }
+
+  function turnPage(delta) {
+    if (!reader || !reader.pages) return;
+    const page = reader.page + delta;
+    if ((page < 1 && reader.s <= 1) || (page > reader.pages && reader.s >= 114)) return;
+    closeSheet();
+    goPage(page, true);
+  }
+
+  // The verse that stands for a page: the first one that begins on it (or the one running through it).
+  function verseOfPage(page) {
+    let a = reader.starts.indexOf(page, 1);
+    if (a < 1) a = reader.ends.findIndex((end, i) => i > 0 && end >= page);
+    return a < 1 ? reader.ends.length - 1 : a; // after the last verse: only the "finished" button
+  }
+
+  function showPageInfo(page) {
+    reader.page = page;
+    reader.toEnd = false;
+    reader.at = page === 1 ? 0 : verseOfPage(page);
+    reader.into = reader.at ? page - reader.starts[reader.at] : 0; // pages into a long verse
+    qs("qr-title").textContent = `${surahName(reader.s)} • ${t("juz")} ${juzOf(reader.s, verseOfPage(page))}`;
+  }
+
+  function showVerse(a, smooth) {
+    if (!reader || !reader.starts || !reader.starts[a]) return;
+    if (reader.starts[a] !== reader.page) goPage(reader.starts[a], smooth, true);
   }
 
   function onReaderScroll() {
-    trackHead(qs("qr-body"));
     clearTimeout(scrollTimer);
-    scrollTimer = setTimeout(() => {
-      if (!reader) return;
-      const body = qs("qr-body");
-      const top = body.getBoundingClientRect().top + 24;
-      const verses = body.querySelectorAll(".qv");
-      // Scrolled to the very end of the surah: the whole surah has been read.
-      if (body.scrollTop + body.clientHeight >= body.scrollHeight - 12 && verses.length) {
-        const lastA = Number(verses[verses.length - 1].dataset.a);
-        setLast(reader.s, lastA);
-        qs("qr-title").textContent = `${surahName(reader.s)} • ${t("juz")} ${juzOf(reader.s, lastA)}`;
-        return;
-      }
-      for (let i = 0; i < verses.length; i += 1) {
-        if (verses[i].getBoundingClientRect().bottom > top) {
-          const a = Number(verses[i].dataset.a);
-          setLast(reader.s, a);
-          qs("qr-title").textContent = `${surahName(reader.s)} • ${t("juz")} ${juzOf(reader.s, a)}`;
-          break;
-        }
-      }
-    }, 400);
+    scrollTimer = setTimeout(onPageSettled, 120);
   }
 
-  async function openReader(s, a) {
+  function onPageSettled() {
+    const body = qs("qr-body");
+    if (!reader || !reader.pages || reader.turning || !body.clientWidth) return;
+    const raw = -body.scrollLeft / body.clientWidth;
+    const slot = Math.round(raw);
+    if (Math.abs(raw - slot) > 0.02) return; // the finger is still holding the page half way
+    const page = slot - firstSlot() + 1;
+    const s = reader.s;
+    const total = META.surahs[s - 1].v;
+    if (page < 1) {
+      reader.turning = true;
+      openReader(s - 1, 1, "back").then(() => saveSurahPlace(s - 1));
+      return;
+    }
+    if (page > reader.pages) {
+      reader.turning = true;
+      setLast(s, total); // turned past the last page: the whole surah has been read
+      openReader(s + 1, 1, "next").then(() => saveSurahPlace(s + 1));
+      return;
+    }
+    const quiet = reader.quiet;
+    reader.quiet = false;
+    reader.userTurn = false;
+    if (page !== reader.page) showPageInfo(page);
+    if (!quiet) setLast(s, page === reader.pages ? total : verseOfPage(page));
+  }
+
+  // After turning into another surah, that page becomes the "last read" place.
+  function saveSurahPlace(s) {
+    if (reader && reader.s === s && reader.pages) setLast(s, verseOfPage(reader.page));
+  }
+
+  // turned = arrived by turning a page: "next" from the surah before, "back" from the one after (opens the last page).
+  async function openReader(s, a, turned) {
     try {
       await getMeta();
     } catch (_) {
@@ -890,12 +990,8 @@
     }
     const node = ensureReaderDom();
     applyFont();
-    if (player.s && player.s !== s) stopAudio();
-    reader = { s, sheetAt: 0 };
+    reader = { s, sheetAt: 0, at: a > 1 ? a : 0, toEnd: turned === "back" }; // a recitation goes on while other surahs are opened
     node.classList.remove("hidden");
-    toggleHead(true);
-    lastScrollTop = 0;
-    headQuietUntil = Date.now() + 700;
     node.style.setProperty("--qr-hh", `${node.querySelector(".qr-head").offsetHeight}px`);
     document.body.classList.add("qr-open");
     qs("qr-title").textContent = `${surahName(s)} • ${t("juz")} ${juzOf(s, a || 1)}`;
@@ -907,6 +1003,8 @@
     const body = oldBody.cloneNode(false);
     body.addEventListener("scroll", onReaderScroll, { passive: true });
     body.addEventListener("contextmenu", (e) => e.preventDefault());
+    body.addEventListener("pointerdown", () => reader && (reader.quiet = false), { passive: true });
+    if (pageWatcher) pageWatcher.disconnect();
     oldBody.replaceWith(body);
     body.style.visibility = "hidden";
     body.appendChild(el("p", "section-subtitle", "..."));
@@ -928,10 +1026,15 @@
     if (!reader || reader.s !== s) return; // user moved on while it loaded
 
     body.innerHTML = "";
-    renderAudioCard(body, s);
-    body.appendChild(el("p", "qr-source", t("textSource")));
+    const flow = el("div", "qr-flow");
+    body.appendChild(flow);
+    renderAudioCard(flow, s);
+    flow.firstChild.setAttribute("dir", lang() === "ar" ? "rtl" : "ltr");
+    const source = el("p", "qr-source", t("textSource"));
+    source.setAttribute("dir", lang() === "ar" ? "rtl" : "ltr");
+    flow.appendChild(source);
     if (s !== 1 && s !== 9) {
-      body.appendChild(el("p", "qr-bismillah", "بِسْمِ ٱللَّهِ ٱلرَّحْمَٰنِ ٱلرَّحِيمِ"));
+      flow.appendChild(el("p", "qr-bismillah", "بِسْمِ ٱللَّهِ ٱلرَّحْمَٰنِ ٱلرَّحِيمِ"));
     }
     const text = el("div", "qr-text");
     text.setAttribute("dir", "rtl");
@@ -946,9 +1049,9 @@
       span.onclick = () => openSheet(s, num);
       text.appendChild(span);
     });
-    body.appendChild(text);
+    flow.appendChild(text);
     // The resume point is fixed while reading (it follows your scrolling in the background), so you can see where you left off.
-    applyMarks(state().last && state().last.s === s && state().last.a > 0 ? state().last.a : 0);
+    applyMarks(!turned && state().last && state().last.s === s && state().last.a > 0 ? state().last.a : 0);
 
     const finish = el("button", "btn-primary qr-finish", t("finishSurah"));
     finish.type = "button";
@@ -959,37 +1062,24 @@
       finish.textContent = t("finishedSurah");
       finish.disabled = true;
     };
-    body.appendChild(finish);
-
-    const nav = el("div", "qr-nav");
-    const prev = el("button", "btn-secondary", t("prevSurah"));
-    const next = el("button", "btn-secondary", t("nextSurah"));
-    [prev, next].forEach((b) => (b.type = "button"));
-    prev.disabled = s <= 1;
-    next.disabled = s >= 114;
-    prev.onclick = () => openReader(s - 1, 1);
-    next.onclick = () => openReader(s + 1, 1);
-    nav.appendChild(prev);
-    nav.appendChild(next);
-    body.appendChild(nav);
+    flow.appendChild(finish);
 
     markPlaying();
-    const place = () => {
-      if (!reader || reader.s !== s) return;
-      if (a && a > 1) {
-        const target = body.querySelector(`.qv[data-a="${a}"]`);
-        if (target) target.scrollIntoView({ block: "start", behavior: "instant" });
-      } else {
-        body.scrollTop = 0;
-      }
-    };
-    place();
+    layoutPages();
     requestAnimationFrame(() =>
       requestAnimationFrame(() => {
-        place(); // once more after the phone has laid the page out
+        if (reader && reader.s === s && body.isConnected) layoutPages(); // once more after the phone has laid the page out
         body.style.visibility = "";
       })
     );
+    if (window.ResizeObserver) {
+      pageWatcher = new ResizeObserver(() => {
+        clearTimeout(layoutTimer);
+        layoutTimer = setTimeout(layoutPages, 60);
+      });
+      pageWatcher.observe(body);
+      pageWatcher.observe(flow.querySelector(".qr-audio"));
+    }
   }
 
   function closeReader() {
@@ -997,6 +1087,8 @@
     if (node) node.classList.add("hidden");
     document.body.classList.remove("qr-open");
     clearTimeout(scrollTimer);
+    clearTimeout(layoutTimer);
+    if (pageWatcher) pageWatcher.disconnect();
     stopAudio();
     reader = null;
     window.StorageAPI?.saveState?.();
@@ -1052,6 +1144,22 @@
     sheet.appendChild(verseBox);
     sheet.appendChild(el("p", "qr-source", t("textSource")));
 
+    // Two ways to listen: this verse alone, or from here on until the person stops it. Above the tafsir, which can be long.
+    sheet.appendChild(el("p", "center-strong qr-listen-title", `🔊 ${t("listen")}`));
+    const listen = el("div", "qr-listen");
+    const one = el("button", "btn-secondary", t("listenOne"));
+    one.type = "button";
+    one.onclick = () => playVerse(s, a, true);
+    const on = el("button", "btn-primary", t("listenOn"));
+    on.type = "button";
+    on.onclick = () => {
+      closeSheet(); // so the text can be followed
+      playVerse(s, a, false);
+    };
+    listen.appendChild(one);
+    listen.appendChild(on);
+    sheet.appendChild(listen);
+
     sheet.appendChild(el("p", "center-strong", t("tafsir")));
     const tafsirBox = el("p", "qr-tafsir", t("tafsirLoading"));
     tafsirBox.setAttribute("dir", "rtl");
@@ -1077,7 +1185,10 @@
       else q.bookmarks.push({ s, a });
       window.StorageAPI?.saveState?.();
       bm.textContent = isBookmarked(s, a) ? t("unbookmark") : t("bookmark");
-      if (reader && reader.s === s) applyMarks(reader.markA || 0);
+      if (reader && reader.s === s) {
+        applyMarks(reader.markA || 0);
+        layoutPages();
+      }
     };
 
     const last = el("button", "btn-secondary", t("setLast"));
@@ -1088,7 +1199,10 @@
       noteKhatm();
       window.StorageAPI?.saveState?.();
       last.textContent = t("lastSet");
-      if (reader && reader.s === s) applyMarks(a);
+      if (reader && reader.s === s) {
+        applyMarks(a);
+        layoutPages();
+      }
     };
 
     actions.appendChild(prev);
@@ -1096,11 +1210,6 @@
     actions.appendChild(last);
     actions.appendChild(next);
     sheet.appendChild(actions);
-
-    const listen = el("button", "btn-primary qr-listen", `🔊 ${t("listen")}`);
-    listen.type = "button";
-    listen.onclick = () => playVerse(s, a, true);
-    sheet.appendChild(listen);
 
     getSurah("quran", s)
       .then((rows) => {
@@ -1117,9 +1226,7 @@
   }
 
   function gotoVerse(s, a) {
-    const body = qs("qr-body");
-    const node = body && body.querySelector(`.qv[data-a="${a}"]`);
-    if (node) node.scrollIntoView({ block: "center" });
+    showVerse(a, true);
     openSheet(s, a);
   }
 
@@ -1396,12 +1503,7 @@
       body.querySelectorAll(".qv.playing").forEach((n) => n.classList.remove("playing"));
       if (player.playing && reader && reader.s === player.s) {
         const node = body.querySelector(`.qv[data-a="${player.a}"]`);
-        if (node) {
-          node.classList.add("playing");
-          const r = node.getBoundingClientRect();
-          const b = body.getBoundingClientRect();
-          if (r.top < b.top + 40 || r.bottom > b.bottom - 160) node.scrollIntoView({ block: "center", behavior: "smooth" });
-        }
+        if (node) node.classList.add("playing");
       }
     }
     updatePlayerBar();
@@ -1413,7 +1515,11 @@
     if (!bar || !node) return;
     const active = player.s > 0;
     bar.classList.toggle("hidden", !active);
-    node.style.setProperty("--qr-ph", active ? "70px" : "0px");
+    const room = active ? "64px" : "0px";
+    if (node.style.getPropertyValue("--qr-ph") !== room) {
+      node.style.setProperty("--qr-ph", room);
+      layoutPages(); // the page gets shorter while the player shows, so no line hides behind it
+    }
     if (!active) return;
     qs("qr-player-label").textContent = t("nowPlaying")(surahName(player.s), player.a);
     const toggle = qs("qr-player-toggle");
@@ -1421,9 +1527,17 @@
     toggle.setAttribute("aria-label", player.playing ? t("pause") : t("resume"));
   }
 
-  // single = true plays just this verse (from the verse panel); false carries on to the following verses.
-  async function playVerse(s, a, single) {
+  // Is the page with the verse being recited the one on screen? (If the person turned elsewhere, leave them there.)
+  function followingAudio() {
+    if (!reader || !reader.pages || reader.s !== player.s) return false;
+    return reader.page >= reader.starts[player.a] && reader.page <= reader.ends[player.a];
+  }
+
+  // single = true plays just this verse; false carries on, surah after surah, until it is stopped.
+  // auto = the recitation moved on by itself, so the page turns only if the person was following it.
+  async function playVerse(s, a, single, auto) {
     await getMeta();
+    const follow = !auto || followingAudio();
     const el = audioEl();
     player.s = s;
     player.a = a;
@@ -1434,7 +1548,10 @@
     player.local = src.local;
     el.src = src.url;
     markPlaying();
-    setLast(s, a);
+    if (follow && reader && reader.s === s) {
+      showVerse(a, true);
+      setLast(s, a);
+    }
     try {
       await el.play();
     } catch (_) {
@@ -1450,8 +1567,16 @@
       return;
     }
     const total = META.surahs[player.s - 1].v;
-    if (player.a < total) playVerse(player.s, player.a + 1);
-    else stopAudio();
+    if (player.a < total) {
+      playVerse(player.s, player.a + 1, false, true);
+    } else if (player.s < 114) {
+      const next = player.s + 1;
+      const follow = followingAudio();
+      playVerse(next, 1, false, true);
+      if (follow) openReader(next, 1, "next").then(() => saveSurahPlace(next));
+    } else {
+      stopAudio();
+    }
   }
 
   async function onAudioError() {

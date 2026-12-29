@@ -1,6 +1,6 @@
 window.APP_CONFIG = {
   appName: "NoorPrayer",
-  version: "1.8.3",
+  version: "1.9.0",
   storageKey: "noor-prayer-pro",
   backupVersion: 1,
 
