@@ -23,7 +23,7 @@
 
   // The Arabic text is QuranEnc's own, unchanged (assets/data/README.md). QuranEnc gives the Arabic text no version number,
   // so the date it was fetched is shown as its version.
-  const QURAN_TEXT_VERSION = "2026-12-29";
+  const QURAN_TEXT_VERSION = "2026-12-31";
   const STR = {
     ar: {
       title: "قراءة القرآن",

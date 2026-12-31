@@ -281,13 +281,16 @@
     suspend() {
       adsSuspended = true;
       document.documentElement.style.setProperty("--ad-h", "0px");
-      if (AD && adsStarted) AD.hideBanner().catch(() => {});
+      // Remove, not hide: a banner that is still loading cannot be hidden, and would appear over the Quran once loaded.
+      if (AD && adsStarted) {
+        adsStarted = false;
+        AD.removeBanner().catch(() => {});
+      }
     },
     resume() {
       adsSuspended = false;
-      document.documentElement.style.setProperty("--ad-h", adHeight + "px");
-      if (AD && adsStarted) AD.resumeBanner().catch(() => {});
-      else if (adsAllowed) setTimeout(startAds, 800); // it was held back on the Quran or Azkar screen
+      setAdHeight(0); // the new banner reports its own height
+      if (adsAllowed) setTimeout(startAds, 800); // a new banner, once the person has settled on another screen
     },
   };
 
@@ -322,11 +325,14 @@
       adsStarted = true;
       if (!adListeners) {
         adListeners = true;
-        AD.addListener("bannerAdSizeChanged", (size) => setAdHeight(size && size.height));
+        AD.addListener("bannerAdSizeChanged", (size) => {
+          setAdHeight(size && size.height);
+          if (adsSuspended && size && size.height > 0) AD.removeBanner().catch(() => {}); // safety net
+        });
         AD.addListener("bannerAdFailedToLoad", () => setAdHeight(0));
       }
       await AD.showBanner({ adId: BANNER_ID, adSize: "ADAPTIVE_BANNER", position: "BOTTOM_CENTER", margin: 0, npa: !!info.noForm });
-      if (adsSuspended) AD.hideBanner().catch(() => {}); // the Quran or Azkar is open right now
+      if (adsSuspended) AD.removeBanner().catch(() => {}); // the Quran or Azkar is open right now
     } catch (err) {
       adsStarted = false;
       setAdHeight(0);
